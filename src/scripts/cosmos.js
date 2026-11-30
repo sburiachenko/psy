@@ -10,6 +10,7 @@
   const FLY_K = 2.6;              // final zoom of a star (map → section head)
   const LN_K = Math.log(FLY_K);   // exponential zoom: scale = e^(t·lnK) feels like constant speed
   const INK = [3, 4, 28];
+  const SHOW_LETTERS = false;     // Latin capitals on some ray tips (map + section stars); off for now
 
   const lerp = (a, b, k) => a + (b - a) * k;
   const clamp = v => Math.min(1, Math.max(0, v));
@@ -223,7 +224,9 @@
     const s = Math.min(w, h) / 900;
     // the hub is the fixed centre of the whole map: no parallax, no drift
     G.hub = { x: w * .5, y: h * .5 };
-    const sc = Math.max(s, .55);
+    // ray length: follows the map size, and also its width, so a narrow map (≈1024px screens,
+    // phones) gets shorter rays and the clusters stop overlapping
+    const sc = Math.max(.4, Math.min(s, w / 1300));
     G.clusters = sections.map((sec, i) => {
       const [nx, ny] = LAYOUT[i % LAYOUT.length];
       const count = +sec.dataset.count || 10;
@@ -234,11 +237,13 @@
           a: (k / count) * Math.PI * 2 + (r() - .5) * (Math.PI * 2 / count) * .8,
           r: (40 + Math.pow(r(), 1.2) * 170) * sc,
           ph: r() * 6.28, sp: .00007 + r() * .00005,
-          art: r() < .16, green: r() < .35, fill: r() < .3, ghost: false, depth: 1,
+          // r() is drawn first either way, so switching letters off doesn't reshuffle the map
+          art: r() < .16 && SHOW_LETTERS, green: r() < .35, fill: r() < .3, ghost: false, depth: 1,
         });
       }
       return {
-        id: sec.id, label: sec.dataset.label, count, x: nx * w, y: ny * h, z: .5 + r() * 1.1, h: 0, leaves,
+        // labels sit to the right of their node: keep room for them at the map's right edge
+        id: sec.id, label: sec.dataset.label, count, x: nx * (w - 120), y: ny * h, z: .5 + r() * 1.1, h: 0, leaves,
         // drift through space + cursor push (map px) + slow breathing
         dx: 0, dy: 0, px: 0, py: 0, br: 1,
         A: 10 + r() * 14, f1: .00009 + r() * .00008, f2: .00015 + r() * .0001,

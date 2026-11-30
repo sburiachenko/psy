@@ -90,13 +90,23 @@ const ticks = Array.from({ length: 12 }, (_, i) => {
 
 <script>
   // «Molfa» fills the full height of the menu column: the font grows until the word spans the column,
-  // with no letter spacing; MAX_FS keeps the column from getting too wide on very tall screens.
-  const MAX_FS = 230;
+  // with no letter spacing; the cap keeps the column from getting too wide on very tall, narrow screens.
+  // On ≤1000px the word lies horizontally and is fitted to the panel's width instead.
   const word = document.getElementById('heroWord') as HTMLElement;
   const box = word.parentElement as HTMLElement;
+  const panel = box.parentElement as HTMLElement;
+  const NARROW = matchMedia('(max-width: 1000px)');
   let last = 0;
   function fitWord() {
-    if (innerWidth <= 1000) { box.style.removeProperty('--word-fs'); return; }
+    // same test as the CSS breakpoint (innerWidth can be inflated by overflow on phones)
+    if (NARROW.matches) {
+      const W = panel.clientWidth;
+      box.style.setProperty('--word-fs', '100px');
+      const per100 = word.getBoundingClientRect().width;
+      if (per100 && W) box.style.setProperty('--word-fs', `${Math.floor((W / per100) * 100 * .98)}px`);
+      return;
+    }
+    const MAX_FS = Math.max(230, innerWidth * .12);
     const H = box.clientHeight;
     box.style.setProperty('--word-fs', '100px');
     const per100 = word.getBoundingClientRect().height; // vertical text: height = length of the word
