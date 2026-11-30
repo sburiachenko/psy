@@ -1,0 +1,37 @@
+---
+import Section from '../Section.astro';
+import NoteBox from '../NoteBox.astro';
+import { tools } from '../../data/tools';
+---
+
+<Section id="instrumenty">
+  <article class="card">
+    <h3>З чим ви взаємодієте</h3>
+    <p class="lead">Тактильні предмети, матеріали землі, метафоричні образи та звук. Руки часто знають відповідь раніше за голову.</p>
+    <div class="tools">
+      <div class="tools-grid" id="toolsGrid">
+        {tools.map((t) => (
+          <div class="tool" style={`background:linear-gradient(145deg, ${t.bg}, rgba(0,0,0,.35))`}>
+            <svg viewBox="0 0 100 100" aria-hidden="true" set:html={t.svg} />
+            <span>{t.name}</span>
+          </div>
+        ))}
+      </div>
+      <div class="prompt-box">
+        <p>Що я обираю, коли ніхто не бачить?</p>
+        <span class="prompt-btn" aria-hidden="true">↑</span>
+      </div>
+    </div>
+  </article>
+  <div class="grid4">
+    <p><i></i><b>Залізо</b> — воля, межа, рішення. Його вагу відчуваєш у долоні.</p>
+    <p><i></i><b>Дерево</b> — корені й ріст. Те, що тримає і що проростає.</p>
+    <p><i></i><b>Трави</b> — пам'ять роду, запах дому, очищення.</p>
+    <p><i></i><b>Звук</b> — голос, барабан, тиша. Налаштування без слів.</p>
+  </div>
+
+  <NoteBox slot="notes" items={[
+    'Усі матеріали натуральні. Якщо у вас алергія на трави чи запахи — скажіть на знайомстві.',
+    'Для онлайн-гри набір символів надсилаємо поштою.',
+  ]} />
+</Section>

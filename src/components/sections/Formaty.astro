@@ -1,0 +1,24 @@
+---
+import Section from '../Section.astro';
+import NoteBox from '../NoteBox.astro';
+import { formats } from '../../data/content';
+---
+
+<Section id="formaty">
+  <div class="prices">
+    {formats.map((f, i) => (
+      <article class:list={['card', 'price', { hot: f.hot }]}>
+        <span class="mono">{String(i + 1).padStart(2, '0')}</span>
+        <h3>{f.title}</h3>
+        <p>{f.text}</p>
+        <p class="cost">{f.cost}</p>
+        <a class:list={['chip', { ghost: f.ghost }]} href="#vkhid">{f.cta}</a>
+      </article>
+    ))}
+  </div>
+
+  <NoteBox slot="notes" items={[
+    'Ретрит у Карпатах оплачується окремо: проживання, харчування, трансфер.',
+    'Є кілька місць зі знижкою для тих, хто зараз не може оплатити повну вартість.',
+  ]} />
+</Section>

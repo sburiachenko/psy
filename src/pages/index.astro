@@ -1,0 +1,48 @@
+---
+import Base from '../layouts/Base.astro';
+import Chrome from '../components/Chrome.astro';
+import Hero from '../components/Hero.astro';
+import Sens from '../components/sections/Sens.astro';
+import DliaKoho from '../components/sections/DliaKoho.astro';
+import Mekhanika from '../components/sections/Mekhanika.astro';
+import Instrumenty from '../components/sections/Instrumenty.astro';
+import Podii from '../components/sections/Podii.astro';
+import Istorii from '../components/sections/Istorii.astro';
+import Atmosfera from '../components/sections/Atmosfera.astro';
+import Avtory from '../components/sections/Avtory.astro';
+import Formaty from '../components/sections/Formaty.astro';
+import Faq from '../components/sections/Faq.astro';
+import Etyka from '../components/sections/Etyka.astro';
+import Vkhid from '../components/sections/Vkhid.astro';
+---
+
+<Base>
+  <Chrome />
+  <Hero />
+
+  <!-- Порядок розділів має збігатися з SECTIONS у src/data/sections.ts -->
+  <main>
+    <Sens />
+    <DliaKoho />
+    <Mekhanika />
+    <Instrumenty />
+    <Podii />
+    <Istorii />
+    <Atmosfera />
+    <Avtory />
+    <Formaty />
+    <Faq />
+    <Etyka />
+    <Vkhid />
+  </main>
+
+  <footer class="foot">
+    <span class="mono">Справжність · трансформаційна гра</span>
+    <span class="mono">Усе, що в колі, — лишається в колі</span>
+    <a class="mono" href="#top">↑ До мапи</a>
+  </footer>
+
+  <script>
+    import '../scripts/cosmos.js';
+  </script>
+</Base>

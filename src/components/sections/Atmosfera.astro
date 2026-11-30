@@ -1,0 +1,19 @@
+---
+import Section from '../Section.astro';
+import NoteBox from '../NoteBox.astro';
+import { gallery } from '../../data/content';
+---
+
+<Section id="atmosfera">
+  <p class="intro-line">Живі емоції, деталі простору, вогонь, руки. Ми показуємо процес, щоб було видно: тут безпечно і бережно.</p>
+  <div class="gallery">
+    {gallery.map((p) => (
+      <figure class:list={['ph', p.cls, p.size]}>
+        {p.src && <img src={p.src} alt={p.caption} loading="lazy" />}
+        <figcaption class="mono">{p.caption}</figcaption>
+      </figure>
+    ))}
+  </div>
+
+  <NoteBox slot="notes" items={['Фотографуємо лише за згоди всіх у колі. Обличчя — тільки якщо людина сама цього хоче.']} />
+</Section>

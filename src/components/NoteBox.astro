@@ -1,0 +1,19 @@
+---
+/** Блок у колонці нотаток. Передайте `items` для нумерованого списку або власний вміст у slot. */
+interface Props {
+  label?: string;
+  items?: string[];
+}
+
+const { label = 'Нотатки', items } = Astro.props;
+---
+
+<div class="note-box">
+  <p class="mono label">{label}</p>
+  {items && (
+    <ol>
+      {items.map((t) => <li set:html={t} />)}
+    </ol>
+  )}
+  <slot />
+</div>

@@ -1,0 +1,25 @@
+---
+import Section from '../Section.astro';
+import NoteBox from '../NoteBox.astro';
+import SampleNote from '../SampleNote.astro';
+import { stories } from '../../data/content';
+---
+
+<Section id="istorii">
+  <p class="intro-line">Не «було класно», а живі історії: з чим зайшли, крізь який опір пройшли, з яким станом вийшли. Без спойлерів механіки.</p>
+  <SampleNote show={stories.isSample} text="Приклад: історії нижче вигадані для макета і будуть замінені на реальні відгуки учасників." />
+  <div class="stories">
+    {stories.items.map((s) => (
+      <article class="card story">
+        <p class="mono who">{s.who}</p>
+        <dl>
+          <dt class="mono">Запит</dt><dd>{s.request}</dd>
+          <dt class="mono">Опір</dt><dd>{s.resistance}</dd>
+          <dt class="mono">Вихід</dt><dd>{s.outcome}</dd>
+        </dl>
+      </article>
+    ))}
+  </div>
+
+  <NoteBox slot="notes" items={['Історії публікуються лише з письмової згоди учасників, імена змінено.']} />
+</Section>

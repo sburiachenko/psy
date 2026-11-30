@@ -1,0 +1,33 @@
+---
+import Section from '../Section.astro';
+import NoteBox from '../NoteBox.astro';
+import { leadFormats } from '../../data/content';
+---
+
+<Section id="vkhid">
+  <article class="card">
+    <h3>Точка входу</h3>
+    <p class="lead">Залиште заявку на найближчу гру або короткий знайомчий дзвінок (20 хвилин, безкоштовно). Майстер відповість особисто.</p>
+    <form id="entryForm" class="form" novalidate>
+      <label><span class="mono">Ім'я</span><input name="name" required autocomplete="given-name" /></label>
+      <label><span class="mono">Telegram або телефон</span><input name="contact" required /></label>
+      <label><span class="mono">Формат</span>
+        <select name="format">
+          {leadFormats.map((f) => <option>{f}</option>)}
+        </select>
+      </label>
+      <label class="full"><span class="mono">З чим ви приходите? (необов'язково)</span><textarea name="request" rows="3"></textarea></label>
+      <label class="check full"><input type="checkbox" name="ethics" required /><span>Я прочитав(-ла) <a href="#etyka">кодекс простору</a> і погоджуюся з ним</span></label>
+      <button class="chip big" type="submit">Надіслати заявку</button>
+      <p class="form-msg mono" role="status" aria-live="polite"></p>
+    </form>
+  </article>
+
+  <NoteBox slot="notes" items={['Відповідаємо протягом доби.', "Знайомчий дзвінок ні до чого не зобов'язує."]} />
+</Section>
+
+<script>
+  import { initLeadForm } from '../../scripts/lead-form';
+  const form = document.getElementById('entryForm');
+  if (form instanceof HTMLFormElement) initLeadForm(form);
+</script>

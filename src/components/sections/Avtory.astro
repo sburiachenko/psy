@@ -1,0 +1,35 @@
+---
+import Section from '../Section.astro';
+import NoteBox from '../NoteBox.astro';
+import SampleNote from '../SampleNote.astro';
+import { authors } from '../../data/content';
+---
+
+<Section id="avtory">
+  <SampleNote show={authors.isSample} text="Приклад: імена та біографії авторів буде додано." />
+  <div class="card-row">
+    {authors.items.map((a, i) => (
+      <article class="card person">
+        <div class:list={['avatar', { a2: i % 2 === 1 }]} aria-hidden="true">{a.initial}</div>
+        <h3>{a.name}</h3>
+        <p class="mono role">{a.role}</p>
+        <p class="lead">{a.bio}</p>
+        <div class="tags">{a.tags.map((t) => <span>{t}</span>)}</div>
+      </article>
+    ))}
+  </div>
+  <article class="card">
+    <h3>Роль ведучого: не гуру, а дзеркало</h3>
+    <p class="lead">Майстер не вчить жити і не дає відповідей. Він тримає рамку, охороняє правила простору й чесно відображає те, що відбувається. Шлях проходите ви.</p>
+    <div class="mirror">
+      <div><span class="mono">Майстер робить</span><ul><li>Тримає час, рамку і безпеку</li><li>Ставить питання</li><li>Помічає й називає</li></ul></div>
+      <svg viewBox="0 0 120 160" aria-hidden="true"><ellipse cx="60" cy="70" rx="44" ry="62" fill="none" stroke="#fff"></ellipse><ellipse cx="60" cy="70" rx="36" ry="54" fill="#fff" fill-opacity=".08" stroke="#3cf0a6" stroke-opacity=".7"></ellipse><path d="M40 40 L70 30" stroke="#fff" stroke-opacity=".5"></path><path d="M38 52 L58 46" stroke="#fff" stroke-opacity=".35"></path><line x1="60" y1="132" x2="60" y2="156" stroke="#fff"></line><line x1="40" y1="156" x2="80" y2="156" stroke="#fff"></line></svg>
+      <div><span class="mono">Майстер не робить</span><ul><li>Не тлумачить «за вас»</li><li>Не дає порад «як треба»</li><li>Не тисне і не поспішає</li></ul></div>
+    </div>
+  </article>
+
+  <NoteBox slot="notes" items={[
+    'Майстри гри проходять супервізію і власну терапію.',
+    'Перед першою грою — знайомство, щоб ви обрали майстра, з яким спокійно.',
+  ]} />
+</Section>

@@ -1,0 +1,16 @@
+---
+/** Фонові шари, бічна навігація і кутова позначка — фіксовані елементи поверх усієї сторінки. */
+import { SECTIONS } from '../data/sections';
+---
+
+<canvas id="stars" aria-hidden="true"></canvas>
+<svg id="wires" aria-hidden="true"></svg>
+
+<nav id="sidenav" aria-label="Розділи">
+  <ol>
+    {SECTIONS.map((s) => <li><a href={`#${s.id}`} data-id={s.id}>{s.label}</a></li>)}
+  </ol>
+</nav>
+<a class="corner-mark" href="#top" aria-label="На початок">
+  <svg viewBox="0 0 20 20"><rect x="1" y="1" width="18" height="18" fill="none" stroke="currentColor"></rect><path d="M4 16 L16 4" stroke="currentColor"></path></svg>
+</a>

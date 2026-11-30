@@ -1,0 +1,610 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Справжність — трансформаційна гра</title>
+<meta name="description" content="Трансформаційна гра про контакт зі своєю справжністю, відповідальність за вибір і проживання внутрішніх криз через архетипи та символи.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- Фонові шари -->
+<canvas id="stars" aria-hidden="true"></canvas>
+<svg id="wires" aria-hidden="true"></svg>
+
+<!-- Фіксована навігація (з'являється після інтро) -->
+<nav id="sidenav" aria-label="Розділи">
+  <ol></ol>
+</nav>
+<a class="corner-mark" href="#top" aria-label="На початок">
+  <svg viewBox="0 0 20 20"><rect x="1" y="1" width="18" height="18" fill="none" stroke="currentColor"/><path d="M4 16 L16 4" stroke="currentColor"/></svg>
+</a>
+
+<!-- ============ ІНТРО: МАПА ГРИ ============ -->
+<div id="scene">
+<header id="top" class="hero">
+  <canvas id="graph" aria-label="Мапа гри: оберіть розділ"></canvas>
+  <aside class="hero-panel">
+    <div class="hero-word">
+      <h1>Справжність</h1>
+      <p class="mono hero-tag">Трансформаційна гра — чесна розмова з собою</p>
+    </div>
+
+    <div class="hero-col">
+      <div class="pcard index">
+        <ol id="heroIndex"></ol>
+      </div>
+
+      <div class="pcard">
+        <p class="mono">О четвертій ранку шум стихає. Звідси починається гра</p>
+        <svg class="pc-vis" viewBox="0 0 240 150" aria-hidden="true">
+          <circle cx="120" cy="76" r="52" fill="none" stroke="#fff" stroke-opacity=".5" stroke-dasharray="2 4"/>
+          <g id="clockTicks"></g>
+          <line x1="120" y1="76" x2="146" y2="91" stroke="#fff" stroke-width="2"/>
+          <line x1="120" y1="76" x2="120" y2="42" stroke="#ff5a2e" stroke-width="1.5"/>
+          <circle cx="120" cy="76" r="3" fill="#fff"/>
+          <line x1="30" y1="76" x2="68" y2="76" stroke="#fff" stroke-opacity=".6" stroke-dasharray="1 3"/>
+          <line x1="172" y1="76" x2="206" y2="76" stroke="#fff" stroke-opacity=".6" stroke-dasharray="1 3"/>
+          <rect x="4" y="68" width="40" height="16" rx="8" fill="none" stroke="#fff"/>
+          <text x="24" y="79" class="svg-mono" text-anchor="middle">Шум</text>
+          <rect x="190" y="68" width="46" height="16" rx="8" fill="none" stroke="#fff"/>
+          <text x="213" y="79" class="svg-mono" text-anchor="middle">Тиша</text>
+        </svg>
+      </div>
+
+      <div class="pcard">
+        <p class="mono">Гевура × Хесед: межа і милосердя в одному просторі</p>
+        <svg class="pc-vis" viewBox="0 0 240 150" aria-hidden="true">
+          <line x1="120" y1="40" x2="120" y2="130" stroke="#fff" stroke-opacity=".7"/>
+          <path d="M100 130 H140" stroke="#fff"/>
+          <g class="beam">
+            <line x1="50" y1="52" x2="190" y2="52" stroke="#fff" stroke-width="1.5"/>
+            <line x1="56" y1="52" x2="44" y2="88" stroke="#fff" stroke-opacity=".6"/>
+            <line x1="56" y1="52" x2="68" y2="88" stroke="#fff" stroke-opacity=".6"/>
+            <line x1="184" y1="52" x2="172" y2="88" stroke="#fff" stroke-opacity=".6"/>
+            <line x1="184" y1="52" x2="196" y2="88" stroke="#fff" stroke-opacity=".6"/>
+            <rect x="34" y="88" width="44" height="6" fill="#ff5a2e"/>
+            <rect x="162" y="88" width="44" height="6" fill="#3cf0a6"/>
+          </g>
+          <circle cx="120" cy="40" r="4" fill="#fff"/>
+          <text x="56" y="114" class="svg-mono" text-anchor="middle">Межа</text>
+          <text x="184" y="114" class="svg-mono" text-anchor="middle">Прийняття</text>
+        </svg>
+      </div>
+
+      <div class="pcard">
+        <p class="mono">Лютий → березень: з хаосу — у власні лінії руху</p>
+        <canvas class="pc-vis" id="flowCanvas" aria-hidden="true"></canvas>
+      </div>
+    </div>
+  </aside>
+
+  <div class="hero-map">
+    <p class="mono hero-hint">Наведіть на вузол і натисніть — або гортайте вниз</p>
+  </div>
+</header>
+</div>
+
+<main>
+
+<!-- ============ 01 СЕНС ============ -->
+<section class="sec" id="sens" data-bg="#0b1fb0" data-label="Сенс" data-count="14">
+  <div class="sec-head"><h2>Сенс</h2></div>
+  <div class="sec-body">
+    <div class="sec-main">
+      <article class="card">
+        <h3>Навіщо існує ця гра</h3>
+        <p class="lead">Повернути людині контакт із власною справжністю. Навчити брати відповідальність за вибір і проживати внутрішні кризи — перехід «лютий / березень» — через архетипічні образи та символи.</p>
+        <a class="chip" href="#vkhid">Записатися на знайомство</a>
+        <div class="vis vis-seasons" aria-hidden="true">
+          <div class="season"><span class="mono">Лютий</span><b>Застиглість. Старі форми вже не тримають, нові ще не народилися.</b></div>
+          <div class="season-arrow"><svg viewBox="0 0 200 40"><path d="M0 20 C60 20 80 4 100 20 S140 36 200 20" fill="none" stroke="#3cf0a6" stroke-width="1.5"/><circle cx="100" cy="20" r="4" fill="#fff"/></svg></div>
+          <div class="season"><span class="mono">Березень</span><b>Рух. Вибір зроблено — і за нього є кому відповідати.</b></div>
+        </div>
+      </article>
+
+      <div class="grid4">
+        <p><i></i>Справжність — не мета, а стан, у який повертаються. Гра створює умови, щоб це повернення сталося.</p>
+        <p><i></i>Відповідальність за вибір — центральна вісь. Ніхто не обирає за вас, і ніхто не забирає ваш вибір.</p>
+        <p><i></i>Криза — не поломка. Це перехід, який можна прожити свідомо, а не перечекати.</p>
+        <p><i></i>Архетипи й символи — мова, якою з нами говорить глибина, коли слова закінчуються.</p>
+      </div>
+
+      <article class="card">
+        <h3>Філософія і закони простору</h3>
+        <p class="lead">Простір гри тримається на балансі двох сил: <u>Гевури</u> — суворої справедливості й чітких меж, та <u>Хеседу</u> — милосердя і прийняття. Без меж немає безпеки. Без прийняття немає довіри.</p>
+        <div class="balance">
+          <div class="bal-col">
+            <span class="mono">Гевура · межа</span>
+            <ul><li>Правила однакові для всіх</li><li>Час, рамка, тиша — священні</li><li>Чесність замість зручності</li></ul>
+          </div>
+          <div class="bal-mid" aria-hidden="true"><span></span></div>
+          <div class="bal-col">
+            <span class="mono">Хесед · прийняття</span>
+            <ul><li>Будь-який стан має право бути</li><li>Без оцінок і порад «як треба»</li><li>Можна зупинитися в будь-який момент</li></ul>
+          </div>
+        </div>
+      </article>
+
+      <div class="grid4">
+        <p><i></i><b>Повага до коренів.</b> Ми спираємося на родовий досвід, традиційні символи та матеріали землі.</p>
+        <p><i></i><b>Без езотеричного лушпиння.</b> Жодних «енергій», обіцянок чудес чи містичних титулів.</p>
+        <p><i></i><b>Реальна внутрішня робота.</b> Символ — лише двері. Пройти крізь них можете тільки ви.</p>
+        <p><i></i><b>Тіло — частина розмови.</b> Те, що не сказано словами, часто вже відчувається руками.</p>
+      </div>
+    </div>
+    <aside class="notes">
+      <div class="note-box">
+        <p class="mono label">Нотатки</p>
+        <ol>
+          <li>Гевура і Хесед — поняття з традиції Каббали. Ми використовуємо їх як мову опису балансу, а не як релігійну практику. Див. <a href="#faq">питання</a>.</li>
+          <li>«Лютий / березень» — метафора переходу, а не календарна дата гри.</li>
+        </ol>
+      </div>
+    </aside>
+  </div>
+</section>
+
+<!-- ============ 02 ДЛЯ КОГО ============ -->
+<section class="sec" id="dlia-koho" data-bg="#6c05a8" data-label="Для кого" data-count="12">
+  <div class="sec-head"><h2>Для кого</h2></div>
+  <div class="sec-body">
+    <div class="sec-main">
+      <article class="card">
+        <h3>Кому гра відгукнеться</h3>
+        <p class="lead">Людям на зламі — коли старе вже не працює, а нове ще не має форми. Тим, хто втомився від поверхових розваг і хоче чесної розмови з собою.</p>
+        <div class="tiles-pain">
+          <div><span class="mono">01</span>Життєві зміни: переїзд, розрив, нова роль, втрата</div>
+          <div><span class="mono">02</span>Пошук сенсу: «я все маю, але навіщо це все?»</div>
+          <div><span class="mono">03</span>Вигорання: сил немає навіть на відпочинок</div>
+          <div><span class="mono">04</span>Вибір, який довго відкладається і вже тисне</div>
+          <div><span class="mono">05</span>Втома від порад, курсів і готових рецептів</div>
+          <div><span class="mono">06</span>Бажання почути власний голос серед чужих</div>
+        </div>
+      </article>
+
+      <div class="card-row">
+        <article class="card filter">
+          <h3>Кому гра <em>не</em> підійде</h3>
+          <p class="lead">Це фільтр чесності. Ми кажемо про нього одразу, щоб не забирати ваш час і не порушувати довіру.</p>
+          <ul class="x-list">
+            <li>Тим, хто шукає легких веселощів на вечір</li>
+            <li>Тим, хто чекає чарівної пігулки</li>
+            <li>Тим, хто хоче готових відповідей за 15 хвилин</li>
+            <li>Тим, хто зараз у гострому стані, що потребує лікаря чи кризової допомоги</li>
+          </ul>
+        </article>
+        <article class="card">
+          <h3>Як зрозуміти, що час</h3>
+          <p class="lead">Якщо, читаючи цей розділ, ви відчули і цікавість, і легкий опір — це добрий знак.</p>
+          <div class="pulse" aria-hidden="true"><span></span><span></span><span></span></div>
+          <a class="chip" href="#vkhid">Пройти коротку анкету</a>
+        </article>
+      </div>
+    </div>
+    <aside class="notes">
+      <div class="note-box">
+        <p class="mono label">Нотатки</p>
+        <ol>
+          <li>Гра не є психотерапією і не замінює її. Якщо ви зараз у терапії — гра може стати її доповненням.</li>
+          <li>У стані гострої кризи, будь ласка, зверніться до фахівця або на лінію психологічної підтримки.</li>
+        </ol>
+      </div>
+    </aside>
+  </div>
+</section>
+
+<!-- ============ 03 МЕХАНІКА ============ -->
+<section class="sec" id="mekhanika" data-bg="#07402c" data-label="Механіка" data-count="18">
+  <div class="sec-head"><h2>Механіка</h2></div>
+  <div class="sec-body">
+    <div class="sec-main">
+      <div class="grid4">
+        <p><i></i><b>Онлайн</b> — у відеозв'язку, з набором символів, який надсилаємо заздалегідь.</p>
+        <p><i></i><b>Офлайн</b> — у студії, вдома в учасника або на виїзді в Карпатах.</p>
+        <p><i></i><b>Індивідуально</b> — 3–4 години. <b>У групі</b> — до 8 людей, 5–6 годин.</p>
+        <p><i></i><b>Ретрит</b> — 3 дні гри, тиші, вогню та гір.</p>
+      </div>
+
+      <article class="card">
+        <h3>Етапи шляху</h3>
+        <p class="lead">Невідомість лякає, особливо коли йдеться про глибоку роботу. Тому ми заздалегідь показуємо весь маршрут.</p>
+        <div class="path">
+          <svg class="path-line" viewBox="0 0 1000 120" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M20 90 C200 90 220 30 500 60 S800 20 980 40" fill="none" stroke="#fff" stroke-opacity=".4" stroke-dasharray="3 5"/>
+            <path class="path-glow" d="M20 90 C200 90 220 30 500 60 S800 20 980 40" fill="none" stroke="#3cf0a6" stroke-width="2"/>
+          </svg>
+          <ol class="stages">
+            <li>
+              <span class="mono">I · Вхід</span>
+              <h4>Штиль і четверта ранку</h4>
+              <p>Налаштування, очищення від шуму. Тиша, дихання, перші образи. Формулюємо запит — не «правильний», а справжній.</p>
+            </li>
+            <li>
+              <span class="mono">II · Зіткнення</span>
+              <h4>Напруга і вибір</h4>
+              <p>Робота з артефактами, символами, карточками, ритуалами. Тут виникає опір — і саме тут починається рух.</p>
+            </li>
+            <li>
+              <span class="mono">III · Вихід</span>
+              <h4>Суд та інтеграція</h4>
+              <p>Збирання нового сенсу. Ви самі виносите рішення — і забираєте з собою конкретний крок у життя.</p>
+            </li>
+          </ol>
+        </div>
+      </article>
+
+      <div class="card-row">
+        <article class="card">
+          <h3>Що відбувається до гри</h3>
+          <p class="lead">Короткий дзвінок або анкета, знайомство з майстром, домовленість про рамку і безпеку.</p>
+        </article>
+        <article class="card">
+          <h3>Що відбувається після</h3>
+          <p class="lead">Зустріч-інтеграція через 2–3 тижні: що змінилося, що втрималося, де потрібна опора.</p>
+        </article>
+      </div>
+    </div>
+    <aside class="notes">
+      <div class="note-box">
+        <p class="mono label">Нотатки</p>
+        <ol>
+          <li>Тривалість орієнтовна: гра триває стільки, скільки потрібно, щоб завершити цикл, але в межах домовленої рамки.</li>
+          <li>Ви можете поставити паузу на будь-якому етапі.</li>
+        </ol>
+      </div>
+      <div class="note-box">
+        <p class="mono label">Структура сесії</p>
+        <div class="mini-bars" aria-hidden="true"><span style="--h:30%"></span><span style="--h:42%"></span><span style="--h:66%"></span><span style="--h:90%"></span><span style="--h:78%"></span><span style="--h:52%"></span><span style="--h:36%"></span></div>
+        <p class="mono small">напруга ↑ / час →</p>
+      </div>
+    </aside>
+  </div>
+</section>
+
+<!-- ============ 04 ІНСТРУМЕНТИ ============ -->
+<section class="sec" id="instrumenty" data-bg="#7a2a10" data-label="Інструменти" data-count="16">
+  <div class="sec-head"><h2>Інструменти</h2></div>
+  <div class="sec-body">
+    <div class="sec-main">
+      <article class="card">
+        <h3>З чим ви взаємодієте</h3>
+        <p class="lead">Тактильні предмети, матеріали землі, метафоричні образи та звук. Руки часто знають відповідь раніше за голову.</p>
+        <div class="tools">
+          <div class="tools-grid" id="toolsGrid"></div>
+          <div class="prompt-box">
+            <p>Що я обираю, коли ніхто не бачить?</p>
+            <span class="prompt-btn" aria-hidden="true">↑</span>
+          </div>
+        </div>
+      </article>
+      <div class="grid4">
+        <p><i></i><b>Залізо</b> — воля, межа, рішення. Його вагу відчуваєш у долоні.</p>
+        <p><i></i><b>Дерево</b> — корені й ріст. Те, що тримає і що проростає.</p>
+        <p><i></i><b>Трави</b> — пам'ять роду, запах дому, очищення.</p>
+        <p><i></i><b>Звук</b> — голос, барабан, тиша. Налаштування без слів.</p>
+      </div>
+    </div>
+    <aside class="notes">
+      <div class="note-box">
+        <p class="mono label">Нотатки</p>
+        <ol>
+          <li>Усі матеріали натуральні. Якщо у вас алергія на трави чи запахи — скажіть на знайомстві.</li>
+          <li>Для онлайн-гри набір символів надсилаємо поштою.</li>
+        </ol>
+      </div>
+    </aside>
+  </div>
+</section>
+
+<!-- ============ 05 ПОДІЇ ============ -->
+<!-- ПРИКЛАДОВІ ДАНІ: замініть дати, місця і кількість місць на реальні -->
+<section class="sec" id="podii" data-bg="#0c5560" data-label="Події" data-count="20">
+  <div class="sec-head"><h2>Події</h2></div>
+  <div class="sec-body">
+    <div class="sec-main">
+      <article class="card">
+        <h3>Афіша</h3>
+        <p class="lead">Найближчі ігри, виїзні ретрити в Карпатах, відкриті зустрічі та закриті кола.</p>
+        <p class="mono sample-note">Приклад: дати й місця умовні.</p>
+        <div class="events">
+          <div class="ev"><span class="mono ev-date">12.12</span><b>Відкрита зустріч: «Що таке справжність»</b><span class="mono">Київ · студія</span><span class="mono">безкоштовно</span><a class="chip" href="#vkhid">Записатися</a></div>
+          <div class="ev"><span class="mono ev-date">20.12</span><b>Групова гра «Зимове сонцестояння»</b><span class="mono">Київ · 8 місць</span><span class="mono">лишилось 3</span><a class="chip" href="#vkhid">Записатися</a></div>
+          <div class="ev"><span class="mono ev-date">16–18.01</span><b>Ретрит «Четверта ранку»</b><span class="mono">Карпати · Ворохта</span><span class="mono">12 місць</span><a class="chip" href="#vkhid">Записатися</a></div>
+          <div class="ev"><span class="mono ev-date">щочетверга</span><b>Індивідуальні сесії онлайн</b><span class="mono">Zoom</span><span class="mono">за записом</span><a class="chip" href="#vkhid">Записатися</a></div>
+          <div class="ev"><span class="mono ev-date">27.02</span><b>Закрите коло «Лютий / березень»</b><span class="mono">Львів · за запрошенням</span><span class="mono">для учасників</span><a class="chip ghost" href="#vkhid">Подати заявку</a></div>
+        </div>
+      </article>
+    </div>
+    <aside class="notes">
+      <div class="note-box">
+        <p class="mono label">Нотатки</p>
+        <ol>
+          <li>Закриті кола — для тих, хто вже пройшов щонайменше одну гру.</li>
+          <li>Трансфер на ретрит організовуємо зі Львова та Івано-Франківська.</li>
+        </ol>
+      </div>
+    </aside>
+  </div>
+</section>
+
+<!-- ============ 06 ІСТОРІЇ ============ -->
+<!-- ПРИКЛАДОВІ ІСТОРІЇ: замініть на реальні відгуки учасників (з їхньої згоди) -->
+<section class="sec" id="istorii" data-bg="#650d2c" data-label="Історії" data-count="11">
+  <div class="sec-head"><h2>Історії</h2></div>
+  <div class="sec-body">
+    <div class="sec-main">
+      <p class="intro-line">Не «було класно», а живі історії: з чим зайшли, крізь який опір пройшли, з яким станом вийшли. Без спойлерів механіки.</p>
+      <p class="mono sample-note">Приклад: історії нижче вигадані для макета і будуть замінені на реальні відгуки учасників.</p>
+      <div class="stories">
+        <article class="card story">
+          <p class="mono who">О., 34 · менеджерка</p>
+          <dl>
+            <dt class="mono">Запит</dt><dd>«Я втомилася бути сильною і не розумію, чого хочу сама».</dd>
+            <dt class="mono">Опір</dt><dd>Довго не могла взяти в руки залізо — «надто важке, не моє».</dd>
+            <dt class="mono">Вихід</dt><dd>Вперше за рік сказала «ні» без пояснень. І не зруйнувалася.</dd>
+          </dl>
+        </article>
+        <article class="card story">
+          <p class="mono who">А., 41 · підприємець</p>
+          <dl>
+            <dt class="mono">Запит</dt><dd>Закривати бізнес чи ні — вибір, який відкладав пів року.</dd>
+            <dt class="mono">Опір</dt><dd>Іронія і бажання «зробити все правильно» замість чесно.</dd>
+            <dt class="mono">Вихід</dt><dd>Рішення прийшло на етапі Суду — і виявилося третім варіантом.</dd>
+          </dl>
+        </article>
+        <article class="card story">
+          <p class="mono who">М., 27 · художниця</p>
+          <dl>
+            <dt class="mono">Запит</dt><dd>Порожнеча після переїзду, відчуття, що коріння обірвано.</dd>
+            <dt class="mono">Опір</dt><dd>Мовчала першу годину. Майстер не тиснув.</dd>
+            <dt class="mono">Вихід</dt><dd>Сплела з трав символ роду — він досі висить над столом.</dd>
+          </dl>
+        </article>
+      </div>
+    </div>
+    <aside class="notes">
+      <div class="note-box">
+        <p class="mono label">Нотатки</p>
+        <ol>
+          <li>Історії публікуються лише з письмової згоди учасників, імена змінено.</li>
+        </ol>
+      </div>
+    </aside>
+  </div>
+</section>
+
+<!-- ============ 07 АТМОСФЕРА ============ -->
+<!-- Плитки-заглушки: замініть на реальні фото (img у .ph) -->
+<section class="sec" id="atmosfera" data-bg="#1c120d" data-label="Атмосфера" data-count="15">
+  <div class="sec-head"><h2>Атмосфера</h2></div>
+  <div class="sec-body">
+    <div class="sec-main">
+      <p class="intro-line">Живі емоції, деталі простору, вогонь, руки. Ми показуємо процес, щоб було видно: тут безпечно і бережно.</p>
+      <div class="gallery">
+        <figure class="ph ph-fire tall"><figcaption class="mono">вогонь у колі · Карпати</figcaption></figure>
+        <figure class="ph ph-hands"><figcaption class="mono">руки і залізо</figcaption></figure>
+        <figure class="ph ph-wood"><figcaption class="mono">дерев'яні артефакти</figcaption></figure>
+        <figure class="ph ph-herb wide"><figcaption class="mono">трави перед грою</figcaption></figure>
+        <figure class="ph ph-circle"><figcaption class="mono">коло · студія</figcaption></figure>
+        <figure class="ph ph-dawn tall"><figcaption class="mono">ранок після гри</figcaption></figure>
+        <figure class="ph ph-cards"><figcaption class="mono">образи і карти</figcaption></figure>
+      </div>
+    </div>
+    <aside class="notes">
+      <div class="note-box">
+        <p class="mono label">Нотатки</p>
+        <ol>
+          <li>Фотографуємо лише за згоди всіх у колі. Обличчя — тільки якщо людина сама цього хоче.</li>
+        </ol>
+      </div>
+    </aside>
+  </div>
+</section>
+
+<!-- ============ 08 АВТОРИ ============ -->
+<!-- ЗАГЛУШКИ: впишіть реальні імена, історії та фото засновників -->
+<section class="sec" id="avtory" data-bg="#0b1fb0" data-label="Автори" data-count="10">
+  <div class="sec-head"><h2>Автори</h2></div>
+  <div class="sec-body">
+    <div class="sec-main">
+      <p class="mono sample-note">Приклад: імена та біографії авторів буде додано.</p>
+      <div class="card-row">
+        <article class="card person">
+          <div class="avatar" aria-hidden="true">К</div>
+          <h3>Ім'я Прізвище</h3>
+          <p class="mono role">Засновниця · майстер гри</p>
+          <p class="lead">Особиста історія: чому саме ця тема, який власний перехід «лютий / березень» став початком гри.</p>
+          <div class="tags"><span>психологія</span><span>робота з тілом</span><span>голос</span></div>
+        </article>
+        <article class="card person">
+          <div class="avatar a2" aria-hidden="true">М</div>
+          <h3>Ім'я Прізвище</h3>
+          <p class="mono role">Співзасновник · майстер гри</p>
+          <p class="lead">Професійний бекграунд: мистецтво, етнографія, польові експедиції, робота з традиційними символами.</p>
+          <div class="tags"><span>мистецтво</span><span>етнографія</span><span>ритуал</span></div>
+        </article>
+      </div>
+      <article class="card">
+        <h3>Роль ведучого: не гуру, а дзеркало</h3>
+        <p class="lead">Майстер не вчить жити і не дає відповідей. Він тримає рамку, охороняє правила простору й чесно відображає те, що відбувається. Шлях проходите ви.</p>
+        <div class="mirror">
+          <div><span class="mono">Майстер робить</span><ul><li>Тримає час, рамку і безпеку</li><li>Ставить питання</li><li>Помічає й називає</li></ul></div>
+          <svg viewBox="0 0 120 160" aria-hidden="true"><ellipse cx="60" cy="70" rx="44" ry="62" fill="none" stroke="#fff"/><ellipse cx="60" cy="70" rx="36" ry="54" fill="#fff" fill-opacity=".08" stroke="#3cf0a6" stroke-opacity=".7"/><path d="M40 40 L70 30" stroke="#fff" stroke-opacity=".5"/><path d="M38 52 L58 46" stroke="#fff" stroke-opacity=".35"/><line x1="60" y1="132" x2="60" y2="156" stroke="#fff"/><line x1="40" y1="156" x2="80" y2="156" stroke="#fff"/></svg>
+          <div><span class="mono">Майстер не робить</span><ul><li>Не тлумачить «за вас»</li><li>Не дає порад «як треба»</li><li>Не тисне і не поспішає</li></ul></div>
+        </div>
+      </article>
+    </div>
+    <aside class="notes">
+      <div class="note-box">
+        <p class="mono label">Нотатки</p>
+        <ol>
+          <li>Майстри гри проходять супервізію і власну терапію.</li>
+          <li>Перед першою грою — знайомство, щоб ви обрали майстра, з яким спокійно.</li>
+        </ol>
+      </div>
+    </aside>
+  </div>
+</section>
+
+<!-- ============ 09 ФОРМАТИ ============ -->
+<!-- ЦІНИ — орієнтовні, замініть на актуальні -->
+<section class="sec" id="formaty" data-bg="#5a079e" data-label="Формати" data-count="9">
+  <div class="sec-head"><h2>Формати</h2></div>
+  <div class="sec-body">
+    <div class="sec-main">
+      <div class="prices">
+        <article class="card price">
+          <span class="mono">01</span>
+          <h3>Індивідуальна сесія</h3>
+          <p>Ви і майстер. 3–4 години, онлайн або офлайн. Глибина під ваш запит.</p>
+          <p class="cost">від 4 000 ₴</p>
+          <a class="chip" href="#vkhid">Обрати</a>
+        </article>
+        <article class="card price hot">
+          <span class="mono">02</span>
+          <h3>Групова гра</h3>
+          <p>До 8 учасників, 5–6 годин. Сила кола і чужих відображень.</p>
+          <p class="cost">від 2 200 ₴</p>
+          <a class="chip" href="#vkhid">Обрати</a>
+        </article>
+        <article class="card price">
+          <span class="mono">03</span>
+          <h3>Для команд</h3>
+          <p>Корпоративний формат: цінності, відповідальність, довіра в команді.</p>
+          <p class="cost">за запитом</p>
+          <a class="chip" href="#vkhid">Обговорити</a>
+        </article>
+        <article class="card price">
+          <span class="mono">04</span>
+          <h3>Школа майстрів</h3>
+          <p>Навчання ведучих гри: методологія, етика, супервізія.</p>
+          <p class="cost">набір навесні</p>
+          <a class="chip ghost" href="#vkhid">У лист очікування</a>
+        </article>
+      </div>
+    </div>
+    <aside class="notes">
+      <div class="note-box">
+        <p class="mono label">Нотатки</p>
+        <ol>
+          <li>Ретрит у Карпатах оплачується окремо: проживання, харчування, трансфер.</li>
+          <li>Є кілька місць зі знижкою для тих, хто зараз не може оплатити повну вартість.</li>
+        </ol>
+      </div>
+    </aside>
+  </div>
+</section>
+
+<!-- ============ 10 ПИТАННЯ ============ -->
+<section class="sec" id="faq" data-bg="#07402c" data-label="Питання" data-count="13">
+  <div class="sec-head"><h2>Питання</h2></div>
+  <div class="sec-body">
+    <div class="sec-main">
+      <article class="card">
+        <h3>Робота зі страхами</h3>
+        <div class="faq">
+          <details open><summary>Чи потрібна спеціальна підготовка?</summary><p>Ні. Достатньо бажання бути чесним із собою і готовності кілька годин не поспішати. Усе інше — рамку, матеріали, супровід — ми беремо на себе.</p></details>
+          <details><summary>Що, як я закриюся і не захочу говорити?</summary><p>Це нормально і теж є частиною гри. Мовчання — повноцінна відповідь. Ніхто не буде витягувати з вас слова, а багато що відбувається через руки й образи.</p></details>
+          <details><summary>Це релігійна чи езотерична секта?</summary><p>Ні. Ми не сповідуємо жодної релігії, не маємо ієрархії «посвячених», не просимо віри. Символи традицій — Каббали (Хесед і Гевура), ОМ, народні обряди — ми використовуємо як культурну мову образів, а не як вчення. Ви можете не погоджуватися з будь-яким символом — і це теж матеріал для гри.</p></details>
+          <details><summary>Чи безпечно це психологічно?</summary><p>Гра має чітку рамку, знайомство перед участю і зустріч-інтеграцію після. Майстри проходять супервізію. Якщо ми бачимо, що вам зараз потрібна терапія чи медична допомога, — чесно про це скажемо.</p></details>
+          <details><summary>Чи можна піти посеред гри?</summary><p>Так. Ви маєте право зупинитися в будь-який момент. Ми лише попросимо кілька хвилин, щоб завершити безпечно.</p></details>
+          <details><summary>Що, якщо в групі буде хтось знайомий?</summary><p>Ми попереджаємо заздалегідь, і ви можете обрати іншу дату або індивідуальний формат.</p></details>
+        </div>
+      </article>
+    </div>
+    <aside class="notes">
+      <div class="note-box">
+        <p class="mono label">Нотатки</p>
+        <ol>
+          <li>Не знайшли свого питання? Поставте його на знайомчому дзвінку — він безкоштовний.</li>
+        </ol>
+      </div>
+    </aside>
+  </div>
+</section>
+
+<!-- ============ 11 ЕТИКА ============ -->
+<section class="sec" id="etyka" data-bg="#14161f" data-label="Етика" data-count="8">
+  <div class="sec-head"><h2>Етика</h2></div>
+  <div class="sec-body">
+    <div class="sec-main">
+      <article class="card">
+        <h3>Кодекс простору</h3>
+        <p class="lead big">Усе, що проживається всередині кола, лишається всередині кола.</p>
+        <ol class="code">
+          <li><span class="mono">01</span>Конфіденційність. Ми не обговорюємо історії учасників ні з ким — ні з іменами, ні без.</li>
+          <li><span class="mono">02</span>Добровільність. Кожна дія в грі — запрошення, а не вимога.</li>
+          <li><span class="mono">03</span>Без оцінок. Тут немає «правильних» і «неправильних» відповідей.</li>
+          <li><span class="mono">04</span>Без фото й записів без згоди всіх присутніх.</li>
+          <li><span class="mono">05</span>Майстер не вступає з учасниками в стосунки поза рамкою гри.</li>
+          <li><span class="mono">06</span>Ваші дані з анкети бачить лише майстер і не передає третім особам.</li>
+        </ol>
+      </article>
+    </div>
+    <aside class="notes">
+      <div class="note-box">
+        <p class="mono label">Нотатки</p>
+        <ol>
+          <li>Межа конфіденційності — лише пряма загроза життю. Про це ми кажемо на знайомстві.</li>
+        </ol>
+      </div>
+    </aside>
+  </div>
+</section>
+
+<!-- ============ 12 ВХІД ============ -->
+<section class="sec" id="vkhid" data-bg="#0b1fb0" data-label="Вхід" data-count="7">
+  <div class="sec-head"><h2>Вхід</h2></div>
+  <div class="sec-body">
+    <div class="sec-main">
+      <article class="card">
+        <h3>Точка входу</h3>
+        <p class="lead">Залиште заявку на найближчу гру або короткий знайомчий дзвінок (20 хвилин, безкоштовно). Майстер відповість особисто.</p>
+        <form id="entryForm" class="form" novalidate>
+          <label><span class="mono">Ім'я</span><input name="name" required autocomplete="given-name"></label>
+          <label><span class="mono">Telegram або телефон</span><input name="contact" required></label>
+          <label><span class="mono">Формат</span>
+            <select name="format">
+              <option>Знайомчий дзвінок</option>
+              <option>Індивідуальна сесія</option>
+              <option>Групова гра</option>
+              <option>Ретрит у Карпатах</option>
+              <option>Для команди</option>
+              <option>Школа майстрів</option>
+            </select>
+          </label>
+          <label class="full"><span class="mono">З чим ви приходите? (необов'язково)</span><textarea name="request" rows="3"></textarea></label>
+          <label class="check full"><input type="checkbox" name="ethics" required><span>Я прочитав(-ла) <a href="#etyka">кодекс простору</a> і погоджуюся з ним</span></label>
+          <button class="chip big" type="submit">Надіслати заявку</button>
+          <p class="form-msg mono" role="status" aria-live="polite"></p>
+        </form>
+      </article>
+    </div>
+    <aside class="notes">
+      <div class="note-box">
+        <p class="mono label">Нотатки</p>
+        <ol>
+          <li>Відповідаємо протягом доби.</li>
+          <li>Знайомчий дзвінок ні до чого не зобов'язує.</li>
+        </ol>
+      </div>
+    </aside>
+  </div>
+</section>
+
+</main>
+
+<footer class="foot">
+  <span class="mono">Справжність · трансформаційна гра</span>
+  <span class="mono">Усе, що в колі, — лишається в колі</span>
+  <a class="mono" href="#top">↑ До мапи</a>
+</footer>
+
+<script src="main.js"></script>
+</body>
+</html>

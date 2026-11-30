@@ -1,0 +1,89 @@
+---
+/** Інтро: мапа гри (canvas) + панель з індексом розділів і трьома картками-візуалами. */
+import { SECTIONS } from '../data/sections';
+
+const ticks = Array.from({ length: 12 }, (_, i) => {
+  const a = (i / 12) * Math.PI * 2;
+  const r2 = i % 3 ? 50 : 54;
+  const f = (n: number) => +n.toFixed(2);
+  return {
+    x1: f(120 + Math.sin(a) * 46), y1: f(76 - Math.cos(a) * 46),
+    x2: f(120 + Math.sin(a) * r2), y2: f(76 - Math.cos(a) * r2),
+    o: i === 4 ? 1 : 0.6,
+  };
+});
+---
+
+<div id="scene">
+  <header id="top" class="hero">
+    <canvas id="graph" aria-label="Мапа гри: оберіть розділ"></canvas>
+    <aside class="hero-panel">
+      <div class="hero-word">
+        <h1>Справжність</h1>
+        <p class="mono hero-tag">Трансформаційна гра — чесна розмова з собою</p>
+      </div>
+
+      <div class="hero-col">
+        <div class="pcard index">
+          <ol id="heroIndex">
+            {SECTIONS.map((s, i) => (
+              <li>
+                <a href={`#${s.id}`} data-id={s.id} style={`--i:${i}`}>
+                  {s.label}<span>{String(i + 1).padStart(2, '0')}</span>
+                </a>
+              </li>
+            ))}
+          </ol>
+        </div>
+
+        <div class="pcard">
+          <p class="mono">О четвертій ранку шум стихає. Звідси починається гра</p>
+          <svg class="pc-vis" viewBox="0 0 240 150" aria-hidden="true">
+            <circle cx="120" cy="76" r="52" fill="none" stroke="#fff" stroke-opacity=".5" stroke-dasharray="2 4"></circle>
+            <g>
+              {ticks.map((t) => <line x1={t.x1} y1={t.y1} x2={t.x2} y2={t.y2} stroke="#fff" stroke-opacity={t.o} />)}
+            </g>
+            <line x1="120" y1="76" x2="146" y2="91" stroke="#fff" stroke-width="2"></line>
+            <line x1="120" y1="76" x2="120" y2="42" stroke="#ff5a2e" stroke-width="1.5"></line>
+            <circle cx="120" cy="76" r="3" fill="#fff"></circle>
+            <line x1="30" y1="76" x2="68" y2="76" stroke="#fff" stroke-opacity=".6" stroke-dasharray="1 3"></line>
+            <line x1="172" y1="76" x2="206" y2="76" stroke="#fff" stroke-opacity=".6" stroke-dasharray="1 3"></line>
+            <rect x="4" y="68" width="40" height="16" rx="8" fill="none" stroke="#fff"></rect>
+            <text x="24" y="79" class="svg-mono" text-anchor="middle">Шум</text>
+            <rect x="190" y="68" width="46" height="16" rx="8" fill="none" stroke="#fff"></rect>
+            <text x="213" y="79" class="svg-mono" text-anchor="middle">Тиша</text>
+          </svg>
+        </div>
+
+        <div class="pcard">
+          <p class="mono">Гевура × Хесед: межа і милосердя в одному просторі</p>
+          <svg class="pc-vis" viewBox="0 0 240 150" aria-hidden="true">
+            <line x1="120" y1="40" x2="120" y2="130" stroke="#fff" stroke-opacity=".7"></line>
+            <path d="M100 130 H140" stroke="#fff"></path>
+            <g class="beam">
+              <line x1="50" y1="52" x2="190" y2="52" stroke="#fff" stroke-width="1.5"></line>
+              <line x1="56" y1="52" x2="44" y2="88" stroke="#fff" stroke-opacity=".6"></line>
+              <line x1="56" y1="52" x2="68" y2="88" stroke="#fff" stroke-opacity=".6"></line>
+              <line x1="184" y1="52" x2="172" y2="88" stroke="#fff" stroke-opacity=".6"></line>
+              <line x1="184" y1="52" x2="196" y2="88" stroke="#fff" stroke-opacity=".6"></line>
+              <rect x="34" y="88" width="44" height="6" fill="#ff5a2e"></rect>
+              <rect x="162" y="88" width="44" height="6" fill="#3cf0a6"></rect>
+            </g>
+            <circle cx="120" cy="40" r="4" fill="#fff"></circle>
+            <text x="56" y="114" class="svg-mono" text-anchor="middle">Межа</text>
+            <text x="184" y="114" class="svg-mono" text-anchor="middle">Прийняття</text>
+          </svg>
+        </div>
+
+        <div class="pcard">
+          <p class="mono">Лютий → березень: з хаосу — у власні лінії руху</p>
+          <canvas class="pc-vis" id="flowCanvas" aria-hidden="true"></canvas>
+        </div>
+      </div>
+    </aside>
+
+    <div class="hero-map">
+      <p class="mono hero-hint">Наведіть на вузол і натисніть — або гортайте вниз</p>
+    </div>
+  </header>
+</div>

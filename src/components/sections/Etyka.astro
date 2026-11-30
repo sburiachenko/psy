@@ -1,0 +1,17 @@
+---
+import Section from '../Section.astro';
+import NoteBox from '../NoteBox.astro';
+import { ethicsCode } from '../../data/content';
+---
+
+<Section id="etyka">
+  <article class="card">
+    <h3>Кодекс простору</h3>
+    <p class="lead big">Усе, що проживається всередині кола, лишається всередині кола.</p>
+    <ol class="code">
+      {ethicsCode.map((t, i) => <li><span class="mono">{String(i + 1).padStart(2, '0')}</span>{t}</li>)}
+    </ol>
+  </article>
+
+  <NoteBox slot="notes" items={['Межа конфіденційності — лише пряма загроза життю. Про це ми кажемо на знайомстві.']} />
+</Section>

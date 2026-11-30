@@ -1,0 +1,63 @@
+---
+import Section from '../Section.astro';
+import NoteBox from '../NoteBox.astro';
+
+const stages = [
+  { tag: 'I · Вхід', title: 'Штиль і четверта ранку', text: 'Налаштування, очищення від шуму. Тиша, дихання, перші образи. Формулюємо запит — не «правильний», а справжній.' },
+  { tag: 'II · Зіткнення', title: 'Напруга і вибір', text: 'Робота з артефактами, символами, карточками, ритуалами. Тут виникає опір — і саме тут починається рух.' },
+  { tag: 'III · Вихід', title: 'Суд та інтеграція', text: 'Збирання нового сенсу. Ви самі виносите рішення — і забираєте з собою конкретний крок у життя.' },
+];
+const bars = [30, 42, 66, 90, 78, 52, 36];
+const curve = 'M20 90 C200 90 220 30 500 60 S800 20 980 40';
+---
+
+<Section id="mekhanika">
+  <div class="grid4">
+    <p><i></i><b>Онлайн</b> — у відеозв'язку, з набором символів, який надсилаємо заздалегідь.</p>
+    <p><i></i><b>Офлайн</b> — у студії, вдома в учасника або на виїзді в Карпатах.</p>
+    <p><i></i><b>Індивідуально</b> — 3–4 години. <b>У групі</b> — до 8 людей, 5–6 годин.</p>
+    <p><i></i><b>Ретрит</b> — 3 дні гри, тиші, вогню та гір.</p>
+  </div>
+
+  <article class="card">
+    <h3>Етапи шляху</h3>
+    <p class="lead">Невідомість лякає, особливо коли йдеться про глибоку роботу. Тому ми заздалегідь показуємо весь маршрут.</p>
+    <div class="path">
+      <svg class="path-line" viewBox="0 0 1000 120" preserveAspectRatio="none" aria-hidden="true">
+        <path d={curve} fill="none" stroke="#fff" stroke-opacity=".4" stroke-dasharray="3 5"></path>
+        <path class="path-glow" d={curve} fill="none" stroke="#3cf0a6" stroke-width="2"></path>
+      </svg>
+      <ol class="stages">
+        {stages.map((s) => (
+          <li>
+            <span class="mono">{s.tag}</span>
+            <h4>{s.title}</h4>
+            <p>{s.text}</p>
+          </li>
+        ))}
+      </ol>
+    </div>
+  </article>
+
+  <div class="card-row">
+    <article class="card">
+      <h3>Що відбувається до гри</h3>
+      <p class="lead">Короткий дзвінок або анкета, знайомство з майстром, домовленість про рамку і безпеку.</p>
+    </article>
+    <article class="card">
+      <h3>Що відбувається після</h3>
+      <p class="lead">Зустріч-інтеграція через 2–3 тижні: що змінилося, що втрималося, де потрібна опора.</p>
+    </article>
+  </div>
+
+  <NoteBox slot="notes" items={[
+    'Тривалість орієнтовна: гра триває стільки, скільки потрібно, щоб завершити цикл, але в межах домовленої рамки.',
+    'Ви можете поставити паузу на будь-якому етапі.',
+  ]} />
+  <NoteBox slot="notes" label="Структура сесії">
+    <div class="mini-bars" aria-hidden="true">
+      {bars.map((h) => <span style={`--h:${h}%`}></span>)}
+    </div>
+    <p class="mono small">напруга ↑ / час →</p>
+  </NoteBox>
+</Section>

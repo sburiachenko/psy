@@ -1,0 +1,30 @@
+---
+import Section from '../Section.astro';
+import NoteBox from '../NoteBox.astro';
+import SampleNote from '../SampleNote.astro';
+import { events } from '../../data/content';
+---
+
+<Section id="podii">
+  <article class="card">
+    <h3>Афіша</h3>
+    <p class="lead">Найближчі ігри, виїзні ретрити в Карпатах, відкриті зустрічі та закриті кола.</p>
+    <SampleNote show={events.isSample} text="Приклад: дати й місця умовні." />
+    <div class="events">
+      {events.items.map((e) => (
+        <div class="ev">
+          <span class="mono ev-date">{e.date}</span>
+          <b>{e.title}</b>
+          <span class="mono">{e.place}</span>
+          <span class="mono">{e.seats}</span>
+          <a class:list={['chip', { ghost: e.ghost }]} href="#vkhid">{e.cta}</a>
+        </div>
+      ))}
+    </div>
+  </article>
+
+  <NoteBox slot="notes" items={[
+    'Закриті кола — для тих, хто вже пройшов щонайменше одну гру.',
+    'Трансфер на ретрит організовуємо зі Львова та Івано-Франківська.',
+  ]} />
+</Section>

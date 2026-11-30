@@ -1,0 +1,10 @@
+---
+/** Позначка «Приклад» для блоків, де ще стоять умовні дані. Зникає, коли show = false. */
+interface Props {
+  show: boolean;
+  text: string;
+}
+const { show, text } = Astro.props;
+---
+
+{show && <p class="mono sample-note">{text}</p>}
