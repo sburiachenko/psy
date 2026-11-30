@@ -335,7 +335,7 @@
       const sc = 1 + near * .5 + hv * .3;
       const baseC = l.fill && k < .5 ? [255, 120, 90, 1] : [255, 255, 255, 1];
       const col = mix4([baseC[0], baseC[1], baseC[2], dim ? .4 : 1], [...NEON, 1], hv);
-      ctx.font = `600 ${15 * sc}px "JetBrains Mono", monospace`;
+      ctx.font = `200 ${16 * sc}px "JetBrains Mono", monospace`;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillStyle = rgba(col, al);
       ctx.fillText(ch, x, y + .5);
@@ -677,9 +677,9 @@
   function buildFlow() {
     Object.assign(F, fitCanvas(flowC));
     const r = rng(3);
-    F.parts = Array.from({ length: 260 }, () => ({
+    F.parts = Array.from({ length: 170 }, () => ({
       x: r() * F.w, y: 6 + r() * (F.h - 12), v: .25 + r() * .55, lane: (r() * 4) | 0,
-      j: r() * 6.28, f: .6 + r() * .9, A: 3 + r() * 9, s: r() < .12 ? 2.4 : 1.5, hot: r() < .18,
+      j: r() * 6.28, f: .6 + r() * .9, A: 3 + r() * 9, s: r() < .1 ? 2 : 1.3, hot: r() < .06,
       lo: (r() - .5) * 5, // small spread inside a lane, so lanes read as streams, not threads
     }));
   }
@@ -700,10 +700,10 @@
     lanes.forEach((y, i) => {
       const x0 = split + conv * .4;
       const g = ctx.createLinearGradient(x0, 0, w, 0);
-      g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(.35, 'rgba(255,255,255,.16)'); g.addColorStop(1, 'rgba(255,255,255,.3)');
-      ctx.strokeStyle = g; ctx.lineWidth = 7;
+      g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(.35, 'rgba(255,255,255,.05)'); g.addColorStop(1, 'rgba(255,255,255,.1)');
+      ctx.strokeStyle = g; ctx.lineWidth = 5;
       ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(w, y); ctx.stroke();
-      ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(255,255,255,.4)';
+      ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(255,255,255,.25)';
       ctx.setLineDash([2, 9]); ctx.lineDashOffset = REDUCED ? 0 : -t * .04 - i * 3;
       ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(w, y); ctx.stroke();
       ctx.setLineDash([]);
@@ -711,13 +711,13 @@
 
     // the gate: a glowing line with a pulse running along it
     const gg = ctx.createLinearGradient(0, 0, 0, h);
-    gg.addColorStop(0, 'rgba(255,255,255,.1)'); gg.addColorStop(.5, 'rgba(255,255,255,.75)'); gg.addColorStop(1, 'rgba(255,255,255,.1)');
+    gg.addColorStop(0, 'rgba(255,255,255,.1)'); gg.addColorStop(.5, 'rgba(255,255,255,.5)'); gg.addColorStop(1, 'rgba(255,255,255,.1)');
     ctx.strokeStyle = gg; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(split, 2); ctx.lineTo(split, h - 2); ctx.stroke();
     if (!REDUCED) {
       const gy = (Math.sin(t * .0012) * .5 + .5) * (h - 20) + 10;
-      glow(ctx, GLOW_W, split, gy, 16, .6);
-      glow(ctx, GLOW_B, split, h / 2, 40, .25);
+      glow(ctx, GLOW_W, split, gy, 10, .25);
+      glow(ctx, GLOW_B, split, h / 2, 30, .1);
     }
 
     // particles: move, then chaos links, then trails + heads
@@ -742,7 +742,7 @@
         if (dx > 26 || dx < -26 || dy > 26 || dy < -26) continue;
         const d = Math.hypot(dx, dy);
         if (d > 26) continue;
-        ctx.strokeStyle = `rgba(170,190,255,${(1 - d / 26) * .35})`;
+        ctx.strokeStyle = `rgba(170,190,255,${(1 - d / 26) * .2})`;
         ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
       }
     }
@@ -753,13 +753,13 @@
       if (!REDUCED && L > 4) {
         const [ty] = posY(p, x - L);
         const g = ctx.createLinearGradient(x - L, ty, x, y);
-        g.addColorStop(0, `rgba(${c},0)`); g.addColorStop(1, `rgba(${c},${.35 + e * .45})`);
-        ctx.strokeStyle = g; ctx.lineWidth = p.s * .8;
+        g.addColorStop(0, `rgba(${c},0)`); g.addColorStop(1, `rgba(${c},${.2 + e * .25})`);
+        ctx.strokeStyle = g; ctx.lineWidth = p.s * .6;
         ctx.beginPath(); ctx.moveTo(x - L, ty); ctx.lineTo(x, y); ctx.stroke();
       }
-      ctx.fillStyle = `rgba(${c},${.8 + e * .2})`;
+      ctx.fillStyle = `rgba(${c},${.55 + e * .25})`;
       ctx.fillRect(x - p.s / 2, y - p.s / 2, p.s, p.s);
-      if (p.hot) glow(ctx, GLOW_W, x, y, 6 + e * 4, .35 + e * .3);
+      if (p.hot) glow(ctx, GLOW_W, x, y, 4 + e * 2, .12 + e * .1);
     }
     ctx.lineCap = 'butt';
   }
@@ -956,7 +956,10 @@
   function loop(t) { frame(t); requestAnimationFrame(loop); }
 
   buildAll();
-  if (document.fonts) document.fonts.ready.then(() => frame(performance.now(), true));
+  if (document.fonts) {
+    document.fonts.ready.then(() => frame(performance.now(), true));
+    document.fonts.load('200 16px "JetBrains Mono"').catch(() => {});
+  }
   if (REDUCED) {
     frame(0, true);
     addEventListener('scroll', () => frame(0, true), { passive: true });
