@@ -230,20 +230,29 @@
     G.clusters = sections.map((sec, i) => {
       const [nx, ny] = LAYOUT[i % LAYOUT.length];
       const count = +sec.dataset.count || 10;
+      // key sections: a bigger, brighter star with longer rays
+      const key = sec.dataset.key === '1';
       // rays spread around the circle (evenly, with jitter) at varied lengths
       const leaves = [];
       for (let k = 0; k < count; k++) {
-        leaves.push({
+        const l = {
           a: (k / count) * Math.PI * 2 + (r() - .5) * (Math.PI * 2 / count) * .8,
           r: (40 + Math.pow(r(), 1.2) * 170) * sc,
           ph: r() * 6.28, sp: .00007 + r() * .00005,
           // r() is drawn first either way, so switching letters off doesn't reshuffle the map
           art: r() < .16 && SHOW_LETTERS, green: r() < .35, fill: r() < .3, ghost: false, depth: 1,
-        });
+          // smoothed push away from the cursor (screen px), so rays glide apart instead of snapping
+          qx: 0, qy: 0,
+        };
+        // a few "main" rays per star: longer, thicker, brighter (derived from the phase, so the map isn't reshuffled)
+        l.main = ((l.ph * 7.31) % 1) < (key ? .3 : .14);
+        l.r *= (key ? 1.22 : 1) * (l.main ? 1.25 : 1);
+        l.w = (l.main ? 1.7 : 1) * (key ? 1.15 : 1);
+        leaves.push(l);
       }
       return {
         // labels sit to the right of their node: keep room for them at the map's right edge
-        id: sec.id, label: sec.dataset.label, count, x: nx * (w - 120), y: ny * h, z: .5 + r() * 1.1, h: 0, leaves,
+        id: sec.id, label: sec.dataset.label, count, key, x: nx * (w - 120), y: ny * h, z: .5 + r() * 1.1, h: 0, leaves,
         // drift through space + cursor push (map px) + slow breathing
         dx: 0, dy: 0, px: 0, py: 0, br: 1,
         A: 10 + r() * 14, f1: .00009 + r() * .00008, f2: .00015 + r() * .0001,
@@ -293,9 +302,13 @@
   // one leaf in screen space. k = how far the star has "become" a section star (0 map look … 1 section look).
   // Shared by the map, the fly transitions and the section heads, so all three line up exactly.
   // h (hover) gathers the cluster a little tighter.
+  // On hover (map look only) the rays come alive: they sway wider and faster and stretch in and out.
   function leafGeom(l, t, k, cx, cy, s, h = 0, rot = 0) {
-    const a = l.a + Math.sin(t * .00025 + l.ph) * .035 + k * t * .00003 + rot;
-    const rr = l.r * s * (1 - h * .14) * (1 + k * .05 * Math.sin(t * .0009 + l.ph));
+    const live = REDUCED ? 0 : h * (1 - k);
+    const a = l.a + Math.sin(t * .00025 + l.ph) * .035 + k * t * .00003 + rot
+      + live * (Math.sin(t * .0021 + l.ph * 3) * .055 + Math.sin(t * .0047 + l.ph * 5) * .02);
+    const rr = l.r * s * (1 - h * .14) * (1 + k * .05 * Math.sin(t * .0009 + l.ph))
+      * (1 + live * .07 * Math.sin(t * .0033 + l.ph * 2));
     return [cx + Math.cos(a) * rr, cy + Math.sin(a) * rr];
   }
   const FINAL_LINE = [255, 255, 255, .4], FINAL_GREEN = [60, 240, 166, .9];
@@ -311,9 +324,10 @@
     ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(hx, hy); ctx.stroke();
   }
   // hv = hover 0…1: rays turn neon green, tips open into rings
+  // main rays are thicker (l.w)
   function paintLeaf(ctx, l, t, k, al, cx, cy, x, y, near = 0, dim = false, hv = 0) {
     const fin = l.green ? FINAL_GREEN : FINAL_LINE;
-    const base = Math.min(1, (dim ? .22 : .5) + near * .5);
+    const base = Math.min(1, (dim ? .22 : .5) * (l.main ? 1.4 : 1) + near * .5);
     let s0 = [70, 110, 255, base], s1 = l.green ? [60, 240, 166, base] : [90, 120, 255, base * .7];
     if (hv > .005) { s0 = mix4(s0, [...NEON, .5], hv); s1 = mix4(s1, [...NEON, .75], hv); }
     s0 = mix4(s0, fin, k); s1 = mix4(s1, fin, k);
@@ -322,10 +336,11 @@
     // letter tips: the ray stops short of the glyph
     const ringR = l.art ? 9 * (1 + near * .5 + hv * .3) : 5.5 * hv * (1 - k);
     const ex = x - ux * ringR, ey = y - uy * ringR;
-    ctx.lineWidth = 1;
+    ctx.lineWidth = lerp(l.w || 1, 1, k);
     if (k > .98) ctx.strokeStyle = rgba(s0, al);
     else { const g = ctx.createLinearGradient(cx, cy, x, y); g.addColorStop(0, rgba(s0, al)); g.addColorStop(1, rgba(s1, al)); ctx.strokeStyle = g; }
     ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(ex, ey); ctx.stroke();
+    if (l.main && k < 1) glow(ctx, hv > .3 ? GLOW_N : GLOW_B, x, y, 10 + hv * 4, (dim ? .12 : .3) * al * (1 - k));
 
     if (!REDUCED) {
       const f = ((t * l.sp + l.ph * .159) % 1 + 1) % 1;
@@ -353,7 +368,7 @@
       // the round tip dot fades out as the ring opens
       const dotA = fade * (1 - hv);
       if (dotA > .01) {
-        const sz = 2.2 + near * 1.6;
+        const sz = (2.2 + near * 1.6) * (l.main ? 1.3 : 1);
         ctx.fillStyle = near > .2 ? `rgba(255,255,255,${dotA})` : l.green ? `rgba(120,255,200,${.9 * dotA})` : `rgba(140,160,255,${.9 * dotA})`;
         ctx.beginPath(); ctx.arc(x, y, sz, 0, 6.29); ctx.fill();
       }
@@ -457,28 +472,41 @@
       const hv = c.h;
       // breathing fades out as the star becomes a section star, so the hand-off stays exact
       const sc = s * lerp(c.br, 1, kk);
+      if (c.key && kk < 1) glow(ctx, hv > .3 ? GLOW_N : GLOW_B, cx, cy, 30 + hv * 10, (dim ? .2 : .45) * al * (1 - kk));
+      // ray tips part around the cursor; on a hovered star they part wider and harder
+      const PR = 130 + hv * 90, PF = 34 + hv * 50;
       for (const l of c.leaves) {
         let [x, y] = leafGeom(l, t, kk, cx, cy, sc, hv * (1 - kk));
-        let near = 0;
+        let near = 0, tx = 0, ty = 0;
         if (inter) {
           const dx = x - cur[0], dy = y - cur[1], d = Math.hypot(dx, dy);
-          if (d < 130 && d > 0) { near = 1 - d / 130; const f = near * near * 34 * (1 - hv * .7); x += dx / d * f; y += dy / d * f; }
+          if (d < PR && d > 0) { near = 1 - d / PR; const f = Math.pow(near, 1.6) * PF; tx = dx / d * f; ty = dy / d * f; }
         }
+        // with a little inertia, so the rays glide apart and settle back instead of snapping
+        if (REDUCED) { l.qx = tx; l.qy = ty; }
+        else { l.qx += (tx - l.qx) * .16; l.qy += (ty - l.qy) * .16; }
+        x += l.qx; y += l.qy;
         paintLeaf(ctx, l, t, kk, al, cx, cy, x, y, near, dim, hv);
       }
       if (kk > .5) paintHub(ctx, cx, cy, kk, t, al);
       else {
-        const ns = 10 + hv * 2;
+        const ns = (c.key ? 13 : 10) + hv * 2;
         ctx.fillStyle = rgba(mix4([95, 123, 255, 1], [...NEON, 1], hv), al);
         ctx.fillRect(cx - ns / 2, cy - ns / 2, ns, ns);
+        if (c.key) {
+          // key sections: a thin frame around the node
+          ctx.lineWidth = 1;
+          ctx.strokeStyle = rgba(mix4([150, 170, 255, .55], [...NEON, .7], hv), al * (1 - kk * 2));
+          ctx.strokeRect(cx - ns / 2 - 4, cy - ns / 2 - 4, ns + 8, ns + 8);
+        }
       }
-      const la = (isF ? lab : oa * lab) * (dim ? .5 : 1);
+      const la = (isF ? lab : oa * lab) * (dim ? .5 : 1) * (c.key ? 1 : .8);
       if (la > .01) {
         // the label grows on hover
-        const fs = 14 + hv * 18;
+        const fs = (c.key ? 16 : 14) + hv * 18;
         ctx.font = `${fs}px "JetBrains Mono", monospace`;
         const tw = ctx.measureText(c.label).width;
-        const lx = cx + 14 + hv * 2, ly = cy - 12 - hv * 2;
+        const lx = cx + (c.key ? 18 : 14) + hv * 2, ly = cy - (c.key ? 15 : 12) - hv * 2;
         ctx.fillStyle = `rgba(255,255,255,${la})`;
         ctx.fillText(c.label, lx, ly);
         ctx.font = `${12 + hv * 2}px "JetBrains Mono", monospace`;

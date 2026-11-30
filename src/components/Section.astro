@@ -4,16 +4,16 @@
  * Контент — у default slot, нотатки — у slot="notes" (кожна <NoteBox>).
  * data-* атрибути читає src/scripts/cosmos.js (колір фону, підпис, кількість променів).
  */
-import { section, type SectionId } from '../data/sections';
+import { section, type SectionId, type SectionMeta } from '../data/sections';
 
 interface Props {
   id: SectionId;
 }
 
-const s = section(Astro.props.id);
+const s: SectionMeta = section(Astro.props.id);
 ---
 
-<section class="sec" id={s.id} data-bg={s.bg} data-label={s.label} data-count={s.stars}>
+<section class="sec" id={s.id} data-bg={s.bg} data-label={s.label} data-count={s.stars} data-key={s.key ? '1' : undefined}>
   <div class="sec-head"><h2>{s.label}</h2></div>
   <div class="sec-body">
     <div class="sec-main">
