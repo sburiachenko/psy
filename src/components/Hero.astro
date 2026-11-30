@@ -19,7 +19,7 @@ const ticks = Array.from({ length: 12 }, (_, i) => {
     <canvas id="graph" aria-label="Мапа гри: оберіть розділ"></canvas>
     <aside class="hero-panel">
       <div class="hero-word">
-        <h1>Справжність</h1>
+        <h1 id="heroWord">Molfa</h1>
         <p class="mono hero-tag">Трансформаційна гра — чесна розмова з собою</p>
       </div>
 
@@ -87,3 +87,27 @@ const ticks = Array.from({ length: 12 }, (_, i) => {
     </div>
   </header>
 </div>
+
+<script>
+  // «Molfa» fills the full height of the menu column: the font grows until the word spans the column,
+  // with no letter spacing; MAX_FS keeps the column from getting too wide on very tall screens.
+  const MAX_FS = 230;
+  const word = document.getElementById('heroWord') as HTMLElement;
+  const box = word.parentElement as HTMLElement;
+  let last = 0;
+  function fitWord() {
+    if (innerWidth <= 1000) { box.style.removeProperty('--word-fs'); return; }
+    const H = box.clientHeight;
+    box.style.setProperty('--word-fs', '100px');
+    const per100 = word.getBoundingClientRect().height; // vertical text: height = length of the word
+    if (!per100 || !H) return;
+    const fs = Math.min(MAX_FS, (H / per100) * 100);
+    const changed = Math.abs(fs - last) > .5; last = fs;
+    box.style.setProperty('--word-fs', `${fs}px`);
+    // the map canvas (cosmos.js) rebuilds on resize: the column width just changed under it
+    if (changed) dispatchEvent(new Event('resize'));
+  }
+  fitWord();
+  document.fonts?.ready.then(fitWord);
+  new ResizeObserver(fitWord).observe(box);
+</script>

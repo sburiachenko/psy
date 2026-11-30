@@ -7,7 +7,6 @@
   const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const FINE = matchMedia('(pointer: fine)').matches;
   const DPR = Math.min(window.devicePixelRatio || 1, 2);
-  const GREEN = '#3cf0a6';
   const FLY_K = 2.6;              // final zoom of a star (map → section head)
   const LN_K = Math.log(FLY_K);   // exponential zoom: scale = e^(t·lnK) feels like constant speed
   const INK = [3, 4, 28];
@@ -18,6 +17,30 @@
   const smooth = k => k * k * (3 - 2 * k);
   const rgb = h => { const n = parseInt(h.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
   const mixRGB = (a, b, k) => a.map((v, i) => Math.round(lerp(v, b[i], k)));
+  const mix4 = (a, b, k) => a.map((v, i) => lerp(v, b[i], k));
+  const rgba = (c, al) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${Math.max(0, Math.min(1, c[3] * al))})`;
+  const NEON = [57, 255, 140];
+  let NOW = 0;
+
+  // soft round glow sprites, drawn additively (cheaper than shadowBlur)
+  function sprite(c) {
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = 64;
+    const g = cv.getContext('2d');
+    const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, `rgba(${c},1)`); gr.addColorStop(.22, `rgba(${c},.5)`); gr.addColorStop(1, `rgba(${c},0)`);
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+    return cv;
+  }
+  const GLOW_W = sprite('255,255,255'), GLOW_N = sprite(NEON.join(',')), GLOW_B = sprite('110,140,255');
+  function glow(ctx, spr, x, y, r, a) {
+    if (a <= .01) return;
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = Math.min(1, a);
+    ctx.drawImage(spr, x - r, y - r, r * 2, r * 2);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+  }
 
   const rng = (seed) => () => {
     seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
@@ -43,11 +66,43 @@
 
   // ---------- pointer & scroll state ----------
   const P = { tx: .5, ty: .5, x: .5, y: .5, cx: -999, cy: -999 };
+  // sparkles: tiny twinkling stars left behind the cursor (screen space)
+  const SPK = [];
+  const SPK_COL = ['160,180,255', '160,180,255', '200,210,255', '255,255,255'];
+  let spAcc = 0, spPrev = null;
+  function spawnSpark(x, y) {
+    const a = Math.random() * 6.283, d = 10 + Math.random() * 60;
+    const ux = Math.cos(a), uy = Math.sin(a);
+    SPK.push({
+      x: x + ux * d, y: y + uy * d, vx: ux * .004, vy: uy * .004,
+      b: performance.now(), life: 1400 + Math.random() * 1600, s: 1 + Math.random() * 1.6,
+      ph: Math.random() * 6.283, c: SPK_COL[(Math.random() * SPK_COL.length) | 0],
+    });
+    if (SPK.length > 90) SPK.shift();
+  }
+  // barely-there: tiny dim dots that slowly flicker in and out
+  function paintSparks(ctx, now, ox = 0, oy = 0) {
+    for (const p of SPK) {
+      const dt = now - p.b, k = dt / p.life;
+      if (k < 0 || k >= 1) continue;
+      const x = p.x + p.vx * dt - ox, y = p.y + p.vy * dt - oy;
+      const tw = .6 + .4 * Math.sin(dt * .012 + p.ph);
+      const a = Math.sin(k * Math.PI) * tw * .32;
+      const sz = p.s;
+      ctx.fillStyle = `rgba(${p.c},${a})`;
+      ctx.fillRect(x - sz / 2, y - sz / 2, sz, sz);
+    }
+  }
   addEventListener('pointermove', e => {
     P.tx = e.clientX / innerWidth; P.ty = e.clientY / innerHeight;
     P.cx = e.clientX; P.cy = e.clientY;
+    if (FINE && !REDUCED) {
+      if (spPrev) spAcc += Math.hypot(e.clientX - spPrev[0], e.clientY - spPrev[1]);
+      spPrev = [e.clientX, e.clientY];
+      while (spAcc > 22) { spAcc -= 22; spawnSpark(e.clientX, e.clientY); }
+    }
   }, { passive: true });
-  document.addEventListener('pointerleave', () => { P.cx = P.cy = -999; });
+  document.addEventListener('pointerleave', () => { P.cx = P.cy = -999; spPrev = null; });
   const SC = { last: scrollY, v: 0 };
 
   // ---------- sections & navigation (markup is rendered by Astro: Chrome.astro, Hero.astro) ----------
@@ -72,23 +127,22 @@
   }
   // draws the screen-space star field into any ctx (also used by the intro to hand off seamlessly)
   function paintStars(ctx, alpha, ox = 0, oy = 0) {
-    const { w, h } = ST;
-    const v = REDUCED ? 0 : SC.v;
-    const warp = Math.abs(v) > 1.5;
-    const cx = w / 2, cy = h / 2, half = Math.hypot(cx, cy);
+    const { h } = ST;
     ctx.lineWidth = 1;
+    const mx = P.cx - ox, my = P.cy - oy, TW = 150;
     for (const p of ST.pts) {
       let [x, y] = starPos(p); x -= ox; y -= oy;
-      const a = p.a * alpha;
-      if (warp) {
-        const dx = x - cx, dy = y - cy, d = Math.hypot(dx, dy) || 1;
-        const L = Math.min(140, Math.abs(v) * p.z * 2.2) * (d / half) * Math.sign(v);
-        ctx.strokeStyle = `rgba(255,255,255,${a})`;
-        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + dx / d * L, y + dy / d * L); ctx.stroke();
-      } else {
-        ctx.fillStyle = `rgba(255,255,255,${a})`;
-        ctx.fillRect(x, y, p.s, p.s);
+      let a = p.a * alpha, sz = p.s;
+      // stars near the cursor wake up and twinkle
+      if (FINE && !REDUCED && Math.abs(x - mx) < TW && Math.abs(y - my) < TW) {
+        const n = 1 - Math.hypot(x - mx, y - my) / TW;
+        if (n > 0) {
+          const tw = n * n * (.5 + .5 * Math.sin(NOW * .003 + p.x * 3.1 + p.y));
+          a = Math.min(1, a + tw * .25 * alpha); sz += tw * .5;
+        }
       }
+      ctx.fillStyle = `rgba(255,255,255,${a})`;
+      ctx.fillRect(x, y, sz, sz);
     }
     ctx.strokeStyle = `rgba(255,255,255,${.05 * alpha})`;
     for (const [i, j] of ST.links) {
@@ -97,9 +151,52 @@
       ctx.beginPath(); ctx.moveTo(a[0] - ox, a[1] - oy); ctx.lineTo(b[0] - ox, b[1] - oy); ctx.stroke();
     }
   }
+  // ---------- warp: a 3D star tunnel that appears while scrolling (flying forward / backward) ----------
+  const WP = { pts: [], a: 0 };
+  const warpStar = (p, z) => {
+    const ang = Math.random() * 6.283, rad = .04 + Math.sqrt(Math.random()) * 1.3;
+    p.x = Math.cos(ang) * rad; p.y = Math.sin(ang) * rad; p.z = z; p.b = .45 + Math.random() * .55;
+    return p;
+  };
+  for (let i = 0; i < 140; i++) WP.pts.push(warpStar({}, .03 + Math.random() * .97));
+  function drawWarp() {
+    if (REDUCED) return;
+    const v = SC.v, av = Math.abs(v);
+    WP.a += (clamp((av - 1.2) / 16) - WP.a) * .1;
+    // scroll down = forward into depth, scroll up = backward
+    const dz = Math.sign(v) * Math.min(.05, av * .0011);
+    if (av > .2) {
+      for (const p of WP.pts) {
+        p.z -= dz;
+        if (p.z < .03) warpStar(p, 1);
+        else if (p.z > 1) warpStar(p, .03);
+      }
+    }
+    if (WP.a < .01) return;
+    const { ctx, w, h } = ST;
+    const cx = w / 2, cy = h / 2, f = Math.min(w, h) * .42;
+    const tailK = 5 + WP.a * 3;
+    ctx.lineCap = 'round';
+    for (const p of WP.pts) {
+      const z0 = p.z, z1 = Math.min(1.1, Math.max(.025, z0 + dz * tailK));
+      const x0 = cx + p.x / z0 * f, y0 = cy + p.y / z0 * f;
+      if (x0 < -50 || x0 > w + 50 || y0 < -50 || y0 > h + 50) continue;
+      const x1 = cx + p.x / z1 * f, y1 = cy + p.y / z1 * f;
+      const near = 1 - z0;
+      const a = WP.a * p.b * clamp(near * 1.6) ;
+      if (a < .02) continue;
+      ctx.lineWidth = .5 + near * near * 2;
+      ctx.strokeStyle = `rgba(215,228,255,${a})`;
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x0, y0); ctx.stroke();
+    }
+    ctx.lineCap = 'butt';
+  }
+
   function drawStars() {
     ST.ctx.clearRect(0, 0, ST.w, ST.h);
     paintStars(ST.ctx, 1);
+    drawWarp();
+    paintSparks(ST.ctx, NOW);
   }
 
   // ---------- the map: clusters (= sections) with leaves ----------
@@ -124,79 +221,148 @@
     const { w, h } = G.M;
     const r = rng(42);
     const s = Math.min(w, h) / 900;
-    G.hub = { x: w * .5, y: h * .5, z: .8 };
+    // the hub is the fixed centre of the whole map: no parallax, no drift
+    G.hub = { x: w * .5, y: h * .5 };
+    const sc = Math.max(s, .55);
     G.clusters = sections.map((sec, i) => {
       const [nx, ny] = LAYOUT[i % LAYOUT.length];
       const count = +sec.dataset.count || 10;
+      // rays spread around the circle (evenly, with jitter) at varied lengths
       const leaves = [];
       for (let k = 0; k < count; k++) {
         leaves.push({
-          a: r() * Math.PI * 2,
-          r: (34 + Math.pow(r(), 1.4) * 190) * Math.max(s, .55),
-          ph: r() * 6.28,
-          art: r() < .16,
-          green: r() < .35,
-          fill: r() < .3,
+          a: (k / count) * Math.PI * 2 + (r() - .5) * (Math.PI * 2 / count) * .8,
+          r: (40 + Math.pow(r(), 1.2) * 170) * sc,
+          ph: r() * 6.28, sp: .00007 + r() * .00005,
+          art: r() < .16, green: r() < .35, fill: r() < .3, ghost: false, depth: 1,
         });
       }
-      return { id: sec.id, label: sec.dataset.label, count, x: nx * w, y: ny * h, z: .5 + r() * 1.1, h: 0, leaves };
+      return {
+        id: sec.id, label: sec.dataset.label, count, x: nx * w, y: ny * h, z: .5 + r() * 1.1, h: 0, leaves,
+        // drift through space + cursor push (map px) + slow breathing
+        dx: 0, dy: 0, px: 0, py: 0, br: 1,
+        A: 10 + r() * 14, f1: .00009 + r() * .00008, f2: .00015 + r() * .0001,
+        p1: r() * 6.28, p2: r() * 6.28, p3: r() * 6.28,
+      };
     });
     G.cross = [];
     for (let i = 0; i < 16; i++) {
       const a = G.clusters[(r() * G.clusters.length) | 0];
       const b = G.clusters[(r() * G.clusters.length) | 0];
-      if (a !== b) G.cross.push([a, a.leaves[(r() * a.leaves.length) | 0], b]);
+      const real = a.leaves.filter(l => !l.ghost);
+      if (a !== b) G.cross.push([a, real[(r() * real.length) | 0], b]);
     }
     G.stars = Array.from({ length: Math.round(w * h / 7000) }, () => [r() * w, r() * h, r()]);
   }
 
-  // map-space position with mouse parallax (deeper clusters drift more)
-  const cpos = c => [c.x + (P.x - .5) * -46 * c.z, c.y + (P.y - .5) * -34 * c.z];
+  // map-space position with mouse parallax (deeper clusters drift more) + own drift through space.
+  // cbase = where the cluster "wants" to be, cpos = after being nudged away by the cursor.
+  const cbase = c => [c.x + c.dx + (P.x - .5) * -46 * c.z, c.y + c.dy + (P.y - .5) * -34 * c.z];
+  const cpos = c => { const [x, y] = cbase(c); return [x + c.px, y + c.py]; };
+
+  // per frame: drift, breathing and a gentle push away from an approaching cursor
+  function updateClusters(t) {
+    if (!G.M) return;
+    let mx = -1e5, my = -1e5;
+    const inter = FINE && !REDUCED && Q.v < .01 && P.cx > -900 && heroVisible;
+    if (inter) {
+      const hr = hero.getBoundingClientRect();
+      mx = P.cx - hr.left - G.M.x; my = P.cy - hr.top - G.M.y;
+    }
+    for (const c of G.clusters) {
+      if (REDUCED) { c.dx = c.dy = c.px = c.py = 0; c.br = 1; continue; }
+      c.dx = Math.sin(t * c.f1 + c.p1) * c.A + Math.sin(t * c.f2 + c.p3) * c.A * .45;
+      c.dy = Math.cos(t * c.f1 * .9 + c.p2) * c.A * .8 + Math.sin(t * c.f2 * 1.2 + c.p1) * c.A * .4;
+      c.br = 1 + Math.sin(t * .00045 + c.p3) * .035;
+      let tx = 0, ty = 0;
+      if (inter) {
+        const [bx, by] = cbase(c);
+        const ddx = bx - mx, ddy = by - my, d = Math.hypot(ddx, ddy), RR = 240;
+        // shy at first; once hovered it stops running away and lets the cursor in
+        if (d < RR && d > .1) { const f = Math.pow(1 - d / RR, 1.5) * 40 * (1 - c.h); tx = ddx / d * f; ty = ddy / d * f; }
+      }
+      c.px += (tx - c.px) * .06; c.py += (ty - c.py) * .06;
+    }
+  }
 
   // one leaf in screen space. k = how far the star has "become" a section star (0 map look … 1 section look).
   // Shared by the map, the fly transitions and the section heads, so all three line up exactly.
+  // h (hover) gathers the cluster a little tighter.
   function leafGeom(l, t, k, cx, cy, s, h = 0, rot = 0) {
     const a = l.a + Math.sin(t * .00025 + l.ph) * .035 + k * t * .00003 + rot;
-    const rr = l.r * s * (1 + h * .16) * (1 + k * .05 * Math.sin(t * .0009 + l.ph));
+    const rr = l.r * s * (1 - h * .14) * (1 + k * .05 * Math.sin(t * .0009 + l.ph));
     return [cx + Math.cos(a) * rr, cy + Math.sin(a) * rr];
   }
   const FINAL_LINE = [255, 255, 255, .4], FINAL_GREEN = [60, 240, 166, .9];
-  function paintLeaf(ctx, l, t, k, al, cx, cy, x, y, near = 0, dim = false) {
+  // an impulse travelling along a segment — same look as the ones on the stems from the centre
+  function paintPulse(ctx, x0, y0, x1, y1, f, a, cc, tail) {
+    if (a <= .02) return;
+    const hx = lerp(x0, x1, f), hy = lerp(y0, y1, f);
+    const u = Math.max(0, f - tail);
+    const tx = lerp(x0, x1, u), ty = lerp(y0, y1, u);
+    const g = ctx.createLinearGradient(tx, ty, hx, hy);
+    g.addColorStop(0, `rgba(${cc},0)`); g.addColorStop(1, `rgba(${cc},${a})`);
+    ctx.strokeStyle = g; ctx.lineWidth = 1.4; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(hx, hy); ctx.stroke();
+  }
+  // hv = hover 0…1: rays turn neon green, tips open into rings
+  function paintLeaf(ctx, l, t, k, al, cx, cy, x, y, near = 0, dim = false, hv = 0) {
     const fin = l.green ? FINAL_GREEN : FINAL_LINE;
-    const base = (dim ? .22 : .5) + near * .5;
-    const a0 = [70, 110, 255, Math.min(1, base)], a1 = l.green ? [60, 240, 166, Math.min(1, base)] : [90, 120, 255, Math.min(1, base) * .7];
-    const s0 = a0.map((v, i) => lerp(v, fin[i], k)), s1 = a1.map((v, i) => lerp(v, fin[i], k));
-    const col = c => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${c[3] * al})`;
-    if (k > .98) ctx.strokeStyle = col(s0);
-    else { const g = ctx.createLinearGradient(cx, cy, x, y); g.addColorStop(0, col(s0)); g.addColorStop(1, col(s1)); ctx.strokeStyle = g; }
+    const base = Math.min(1, (dim ? .22 : .5) + near * .5);
+    let s0 = [70, 110, 255, base], s1 = l.green ? [60, 240, 166, base] : [90, 120, 255, base * .7];
+    if (hv > .005) { s0 = mix4(s0, [...NEON, .5], hv); s1 = mix4(s1, [...NEON, .75], hv); }
+    s0 = mix4(s0, fin, k); s1 = mix4(s1, fin, k);
+    const dx = x - cx, dy = y - cy, len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len;
+    // on hover the ray stops at the edge of the tip ring
+    // letter tips: the ray stops short of the glyph
+    const ringR = l.art ? 9 * (1 + near * .5 + hv * .3) : 5.5 * hv * (1 - k);
+    const ex = x - ux * ringR, ey = y - uy * ringR;
     ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(x, y); ctx.stroke();
-    // light riding outward along the leaf (idea from the y = eˣ console art: dots riding a curve)
+    if (k > .98) ctx.strokeStyle = rgba(s0, al);
+    else { const g = ctx.createLinearGradient(cx, cy, x, y); g.addColorStop(0, rgba(s0, al)); g.addColorStop(1, rgba(s1, al)); ctx.strokeStyle = g; }
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(ex, ey); ctx.stroke();
+
     if (!REDUCED) {
-      const f = ((t * .00016 + l.ph * .159) % 1 + 1) % 1;
-      const ra = Math.sin(f * Math.PI) * lerp(.55, .95, k) * al;
-      ctx.fillStyle = l.green ? `rgba(120,255,200,${ra})` : `rgba(255,255,255,${ra})`;
-      const e = f * f;
-      ctx.fillRect(cx + (x - cx) * e - 1, cy + (y - cy) * e - 1, 2, 2);
+      const f = ((t * l.sp + l.ph * .159) % 1 + 1) % 1;
+      const ra = Math.sin(f * Math.PI) * (.45 + hv * .5) * al;
+      const cc = hv > .3 ? NEON.join(',') : '170,190,255';
+      paintPulse(ctx, cx, cy, ex, ey, f, ra, cc, Math.min(.35, 26 / len));
     }
+
     if (l.art) {
-      const sc = 1 + near * .5;
-      ctx.fillStyle = l.fill && k < .5 ? `rgba(122,31,42,${al})` : `rgba(10,12,42,${al})`;
-      ctx.fillRect(x - 8 * sc, y - 6 * sc, 16 * sc, 12 * sc);
-      ctx.strokeStyle = `rgba(255,255,255,${(dim ? .4 : 1) * al})`;
-      ctx.strokeRect(x - 8.5 * sc, y - 6.5 * sc, 17 * sc, 13 * sc);
-      ctx.fillStyle = `rgba(255,255,255,${(dim ? .4 : 1) * al})`;
-      ctx.fillRect(x - 5 * sc, y - 2 * sc, 10 * sc, 4 * sc);
-    } else {
-      if (k < 1) {
-        const sz = 2 + near * 2.5;
-        ctx.fillStyle = near > .2 ? `rgba(255,255,255,${al * (1 - k)})` : l.green ? `rgba(120,255,200,${.9 * al * (1 - k)})` : `rgba(140,160,255,${.9 * al * (1 - k)})`;
-        ctx.fillRect(x - sz / 2, y - sz / 2, sz, sz);
+      // a Latin capital at the tip (derived from the leaf's phase, so it's stable across rebuilds)
+      const ch = String.fromCharCode(65 + (Math.floor(l.ph / 6.2832 * 26) % 26 + 26) % 26);
+      const sc = 1 + near * .5 + hv * .3;
+      const baseC = l.fill && k < .5 ? [255, 120, 90, 1] : [255, 255, 255, 1];
+      const col = mix4([baseC[0], baseC[1], baseC[2], dim ? .4 : 1], [...NEON, 1], hv);
+      ctx.font = `600 ${15 * sc}px "JetBrains Mono", monospace`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = rgba(col, al);
+      ctx.fillText(ch, x, y + .5);
+      ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
+      glow(ctx, GLOW_N, x, y, 16, hv * .3 * al);
+      return;
+    }
+    if (k < 1) {
+      const fade = al * (1 - k);
+      // the round tip dot fades out as the ring opens
+      const dotA = fade * (1 - hv);
+      if (dotA > .01) {
+        const sz = 2.2 + near * 1.6;
+        ctx.fillStyle = near > .2 ? `rgba(255,255,255,${dotA})` : l.green ? `rgba(120,255,200,${.9 * dotA})` : `rgba(140,160,255,${.9 * dotA})`;
+        ctx.beginPath(); ctx.arc(x, y, sz, 0, 6.29); ctx.fill();
       }
-      if (k > 0) {
-        ctx.strokeStyle = `rgba(255,255,255,${.8 * k * al})`;
-        ctx.beginPath(); ctx.arc(x, y, 3.5, 0, 6.29); ctx.stroke();
+      if (hv > .01) {
+        glow(ctx, GLOW_N, x, y, 12, hv * .18 * fade);
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = `rgba(220,230,235,${.85 * hv * fade})`;
+        ctx.beginPath(); ctx.arc(x, y, 5.5, 0, 6.29); ctx.stroke();
       }
+    }
+    if (k > 0) {
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = `rgba(255,255,255,${.8 * k * al})`;
+      ctx.beginPath(); ctx.arc(x, y, 3.5, 0, 6.29); ctx.stroke();
     }
   }
   function paintHub(ctx, x, y, k, t, al, size = 7) {
@@ -223,24 +389,54 @@
     const ss = Math.sqrt(s);
     for (const [x, y, a] of G.stars) {
       const bx = x + (P.x - .5) * -14 * a, by = y + (P.y - .5) * -10 * a;
-      ctx.fillStyle = `rgba(160,180,255,${(.15 + .25 * Math.abs(Math.sin(t * .0006 + a * 20))) * (1 - handoff)})`;
-      ctx.fillRect(fx + (bx - fp[0]) * ss, fy + (by - fp[1]) * ss, 1.2, 1.2);
+      const sx = fx + (bx - fp[0]) * ss, sy = fy + (by - fp[1]) * ss;
+      let al = (.15 + .25 * Math.abs(Math.sin(t * .0006 + a * 20))) * (1 - handoff), sz = 1.2;
+      // dust near the cursor twinkles
+      if (inter && Math.abs(sx - cur[0]) < 160 && Math.abs(sy - cur[1]) < 160) {
+        const n = 1 - Math.hypot(sx - cur[0], sy - cur[1]) / 160;
+        if (n > 0) { const tw = n * n * (.5 + .5 * Math.sin(t * .003 + a * 90)); al = Math.min(1, al + tw * .3); sz += tw * .6; }
+      }
+      ctx.fillStyle = `rgba(160,180,255,${al})`;
+      ctx.fillRect(sx - sz / 2, sy - sz / 2, sz, sz);
     }
     if (handoff > 0) paintStars(ctx, handoff, ox, oy);
+    if (inter) paintSparks(ctx, t, ox, oy);
 
     if (oa > 0) {
-      const hp = cam(G.hub.x + (P.x - .5) * -46 * G.hub.z, G.hub.y + (P.y - .5) * -34 * G.hub.z);
-      ctx.lineWidth = 1;
-      for (const c of G.clusters) {
+      // fixed centre: every dandelion hangs on a gently swaying stem from it
+      const hp = cam(G.hub.x, G.hub.y);
+      G.clusters.forEach((c, i) => {
         const [cx, cy] = cam(...cpos(c));
-        ctx.strokeStyle = c === G.hover ? `rgba(60,240,166,${.55 * oa})` : `rgba(80,110,255,${.18 * oa})`;
-        ctx.beginPath(); ctx.moveTo(hp[0], hp[1]); ctx.lineTo(cx, cy); ctx.stroke();
-      }
-      ctx.strokeStyle = `rgba(120,140,255,${.6 * oa})`;
-      ctx.beginPath(); ctx.arc(hp[0], hp[1], 4, 0, 6.29); ctx.stroke();
+        const dx = cx - hp[0], dy = cy - hp[1], d = Math.hypot(dx, dy) || 1;
+        const bend = (REDUCED ? .5 : Math.sin(t * .00035 + i * 1.7)) * d * .07;
+        const qx = (hp[0] + cx) / 2 - dy / d * bend, qy = (hp[1] + cy) / 2 + dx / d * bend;
+        const hv = c.h;
+        ctx.lineWidth = 1 + hv * .6;
+        ctx.strokeStyle = rgba(mix4([80, 110, 255, .2], [...NEON, .6], hv), oa);
+        ctx.beginPath(); ctx.moveTo(hp[0], hp[1]); ctx.quadraticCurveTo(qx, qy, cx, cy); ctx.stroke();
+        // a faint comet travelling from the centre out to the dandelion
+        if (!REDUCED) {
+          const f = (t * .00009 + i * .37) % 1;
+          const q = u => { const v = 1 - u; return [v * v * hp[0] + 2 * v * u * qx + u * u * cx, v * v * hp[1] + 2 * v * u * qy + u * u * cy]; };
+          const [hx, hy] = q(f), [tx, ty] = q(Math.max(0, f - .09));
+          const ra = Math.sin(f * Math.PI) * (.45 + hv * .5) * oa;
+          paintPulse(ctx, tx, ty, hx, hy, 1, ra, hv > .3 ? NEON.join(',') : '170,190,255', 1);
+        }
+      });
+      // the centre itself
+      const pulse = REDUCED ? 0 : (t * .00035) % 1;
+      glow(ctx, GLOW_B, hp[0], hp[1], 34, .55 * oa);
+      ctx.fillStyle = `rgba(255,255,255,${oa})`;
+      ctx.beginPath(); ctx.arc(hp[0], hp[1], 3.5, 0, 6.29); ctx.fill();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = `rgba(150,170,255,${.6 * oa})`;
+      ctx.beginPath(); ctx.arc(hp[0], hp[1], 7, 0, 6.29); ctx.stroke();
+      ctx.strokeStyle = `rgba(150,170,255,${(1 - pulse) * .4 * oa})`;
+      ctx.beginPath(); ctx.arc(hp[0], hp[1], 7 + pulse * 34, 0, 6.29); ctx.stroke();
+      ctx.lineWidth = 1;
       for (const [a, l, b] of G.cross) {
         const [ax, ay] = cam(...cpos(a)), [bx, by] = cam(...cpos(b));
-        const [lx, ly] = leafGeom(l, t, 0, ax, ay, s, a.h);
+        const [lx, ly] = leafGeom(l, t, 0, ax, ay, s * a.br, a.h);
         ctx.strokeStyle = (a === G.hover || b === G.hover) ? `rgba(120,150,255,${.4 * oa})` : `rgba(80,110,255,${.1 * oa})`;
         ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(bx, by); ctx.stroke();
       }
@@ -253,30 +449,36 @@
       const kk = isF ? k : 0;
       const dim = !!G.hover && c !== G.hover;
       const [cx, cy] = cam(...cpos(c));
+      const hv = c.h;
+      // breathing fades out as the star becomes a section star, so the hand-off stays exact
+      const sc = s * lerp(c.br, 1, kk);
       for (const l of c.leaves) {
-        let [x, y] = leafGeom(l, t, kk, cx, cy, s, c.h);
+        let [x, y] = leafGeom(l, t, kk, cx, cy, sc, hv * (1 - kk));
         let near = 0;
         if (inter) {
           const dx = x - cur[0], dy = y - cur[1], d = Math.hypot(dx, dy);
-          if (d < 130 && d > 0) { near = 1 - d / 130; const f = near * near * 34; x += dx / d * f; y += dy / d * f; }
+          if (d < 130 && d > 0) { near = 1 - d / 130; const f = near * near * 34 * (1 - hv * .7); x += dx / d * f; y += dy / d * f; }
         }
-        paintLeaf(ctx, l, t, kk, al, cx, cy, x, y, near, dim);
+        paintLeaf(ctx, l, t, kk, al, cx, cy, x, y, near, dim, hv);
       }
       if (kk > .5) paintHub(ctx, cx, cy, kk, t, al);
       else {
-        const ns = 7 + c.h * 5;
-        ctx.fillStyle = c.h > .5 ? GREEN : `rgba(95,123,255,${al})`;
+        const ns = 10 + hv * 2;
+        ctx.fillStyle = rgba(mix4([95, 123, 255, 1], [...NEON, 1], hv), al);
         ctx.fillRect(cx - ns / 2, cy - ns / 2, ns, ns);
       }
       const la = (isF ? lab : oa * lab) * (dim ? .5 : 1);
       if (la > .01) {
-        ctx.font = '12px "JetBrains Mono", monospace';
-        ctx.fillStyle = `rgba(255,255,255,${la})`;
+        // the label grows on hover
+        const fs = 14 + hv * 18;
+        ctx.font = `${fs}px "JetBrains Mono", monospace`;
         const tw = ctx.measureText(c.label).width;
-        ctx.fillText(c.label, cx + 9, cy - 8);
-        ctx.font = '9px "JetBrains Mono", monospace';
+        const lx = cx + 14 + hv * 2, ly = cy - 12 - hv * 2;
+        ctx.fillStyle = `rgba(255,255,255,${la})`;
+        ctx.fillText(c.label, lx, ly);
+        ctx.font = `${12 + hv * 2}px "JetBrains Mono", monospace`;
         ctx.fillStyle = `rgba(255,255,255,${.55 * la})`;
-        ctx.fillText(String(c.count), cx + 13 + tw, cy - 14);
+        ctx.fillText(String(c.count), lx + 6 + tw, ly - fs * .45);
       }
     }
 
@@ -316,13 +518,36 @@
   // where a section's star sits on screen when its head is at the top of the viewport
   const burstHome = b => { const [px, py] = burstPar(); return [b.hub.x + px, b.hub.y + py]; };
 
+  // jump via an in-page link (menu, CTA): only the destination's star may show while the page glides
+  // past the sections in between — they are all pinned to the same spot and would flash one by one.
+  const JUMP = { target: null, t0: 0, still: 0 };
+  document.addEventListener('click', e => {
+    const a = e.target.closest('a[href^="#"]');
+    if (!a || a.closest('#heroIndex')) return;
+    const el = document.getElementById(decodeURIComponent(a.getAttribute('href').slice(1)));
+    const sec = el && el.closest('.sec');
+    if (!sec) return;
+    JUMP.target = sec; JUMP.t0 = performance.now(); JUMP.still = 0;
+  });
+  function jumpActive(t) {
+    if (!JUMP.target) return false;
+    JUMP.still = Math.abs(SC.v) < .3 ? JUMP.still + 1 : 0;
+    // done once the scroll has settled (or after a safety timeout)
+    if ((JUMP.still > 8 && t - JUMP.t0 > 250) || t - JUMP.t0 > 3000) JUMP.target = null;
+    return !!JUMP.target;
+  }
+
   function drawBursts(t) {
     const { ctx, w: vw, h: vh } = BL;
     ctx.clearRect(0, 0, vw, vh);
     const [px, py] = burstPar();
+    const jumping = jumpActive(t);
+    // safety for very fast manual scrolling too: stars passing at high speed stay hidden
+    const speedFade = 1 - clamp((Math.abs(SC.v) - 45) / 50);
     for (const b of bursts) {
       const r = b.head.getBoundingClientRect();
-      if (r.bottom < -vh * .3 || r.top > vh) { b.title.style.translate = b.title.style.scale = b.title.style.filter = ''; b.pi = 0; continue; }
+      const skip = jumping && b.sec !== JUMP.target;
+      if (skip || r.bottom < -vh * .3 || r.top > vh) { b.title.style.translate = b.title.style.scale = b.title.style.filter = ''; b.pi = 0; b.po = 0; continue; }
       let pin = clamp((vh - r.top) / (vh * .85));
       let pout = clamp(-r.top / (r.height * .75));
       // the first star arrives through the intro flight, so it is already in place
@@ -333,19 +558,25 @@
       if (Math.abs(pin - b.pi) < .002) b.pi = pin;
       if (Math.abs(pout - b.po) < .002) b.po = pout;
       const e = ease(b.pi);
-      const S = FLY_K * lerp(.25, 1, e) * Math.exp(b.po * b.po * 1.3);
+      // leaving: the star stops scrolling and flies forward past the camera (grows, fades)
+      const po = b.po;
+      // arriving: it doesn't scroll in from below — it emerges from the depth in place
+      const S = FLY_K * lerp(.04, 1, e) * Math.exp(Math.pow(po, 1.6) * 2.8);
       const rot = (1 - e) * .6;
-      const alpha = (1 - b.po) * lerp(.15, 1, e);
-      const hx = r.left + b.hub.x + px, hy = r.top + b.hub.y + py;
+      const alpha = Math.pow(1 - po, 1.4) * smooth(e) * speedFade;
+      // pinned to its home spot on screen for the whole arrive → leave journey
+      const hx = r.left + b.hub.x + px, hy = b.hub.y + py;
       for (const l of b.cl.leaves) {
+        if (l.ghost) continue;
         const [x, y] = leafGeom(l, t, 1, hx, hy, S, 0, rot);
         paintLeaf(ctx, l, t, 1, alpha, hx, hy, x, y);
       }
       paintHub(ctx, hx, hy, 1, t, alpha);
       if (!REDUCED) {
-        b.title.style.translate = `${(P.x - .5) * -16}px ${-b.po * 90 + (P.y - .5) * -10}px`;
-        b.title.style.scale = String(1 + b.po * .25);
-        b.title.style.filter = `opacity(${1 - b.po})`;
+        // the title grows toward the viewer as it leaves (not pinned, so it never sits on the content)
+        b.title.style.translate = `${(P.x - .5) * -16}px ${-po * 60 + (P.y - .5) * -10}px`;
+        b.title.style.scale = String(Math.exp(Math.pow(po, 1.6) * 1.1));
+        b.title.style.filter = `opacity(${Math.pow(1 - po, 2)})`;
       }
     }
   }
@@ -411,9 +642,10 @@
   }
   function pickCluster(x, y) {
     if (Q.v > .01) return null;
-    let best = null, bd = 60;
+    // picks against where the cluster wants to be, so its shy push-away can't dodge the hover
+    let best = null, bd = 72;
     for (const c of G.clusters) {
-      const [cx, cy] = cpos(c);
+      const [cx, cy] = cbase(c);
       const d = Math.hypot(cx - x, cy - y);
       if (d < bd) { bd = d; best = c; }
     }
@@ -445,26 +677,91 @@
   function buildFlow() {
     Object.assign(F, fitCanvas(flowC));
     const r = rng(3);
-    F.parts = Array.from({ length: 160 }, () => ({ x: r() * F.w, y: r() * F.h, v: .2 + r() * .5, lane: (r() * 4) | 0, j: r() * 6.28 }));
+    F.parts = Array.from({ length: 260 }, () => ({
+      x: r() * F.w, y: 6 + r() * (F.h - 12), v: .25 + r() * .55, lane: (r() * 4) | 0,
+      j: r() * 6.28, f: .6 + r() * .9, A: 3 + r() * 9, s: r() < .12 ? 2.4 : 1.5, hot: r() < .18,
+      lo: (r() - .5) * 5, // small spread inside a lane, so lanes read as streams, not threads
+    }));
   }
   function drawFlow(t) {
     const { ctx, w, h } = F;
     ctx.clearRect(0, 0, w, h);
-    const split = w * .45;
-    ctx.strokeStyle = 'rgba(255,255,255,.5)';
-    ctx.beginPath(); ctx.moveTo(split, 4); ctx.lineTo(split, h - 4); ctx.stroke();
+    const split = w * .42, conv = w * .14;
     const lanes = [.2, .4, .6, .8].map(k => k * h);
-    ctx.strokeStyle = 'rgba(255,255,255,.18)';
-    lanes.forEach(y => { ctx.beginPath(); ctx.moveTo(split + w * .2, y); ctx.lineTo(w, y); ctx.stroke(); });
-    for (const p of F.parts) {
-      if (!REDUCED) { p.x += p.v; if (p.x > w) p.x = 0; }
-      const k = clamp((p.x - split) / (w * .22));
-      const e = smooth(k);
-      const jit = (1 - e) * Math.sin(t * .002 + p.j) * 3;
-      const y = p.y + (lanes[p.lane] - p.y) * e + jit;
-      ctx.fillStyle = e > .9 ? 'rgba(60,240,166,.95)' : 'rgba(255,255,255,.85)';
-      ctx.fillRect(p.x, y, 1.6, 1.6);
+    // y of a particle at a given x: wandering in chaos, easing into its lane after the gate
+    const posY = (p, x) => {
+      const e = smooth(clamp((x - split) / conv));
+      const wob = (1 - e) * (Math.sin(t * .0016 * p.f + p.j + x * .03) * p.A + Math.cos(t * .0011 + p.j * 2 + x * .05) * p.A * .5);
+      return [lerp(p.y, lanes[p.lane] + p.lo, e) + wob, e];
+    };
+
+    // lanes: soft bands with dashes flowing to the right
+    ctx.lineCap = 'round';
+    lanes.forEach((y, i) => {
+      const x0 = split + conv * .4;
+      const g = ctx.createLinearGradient(x0, 0, w, 0);
+      g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(.35, 'rgba(255,255,255,.16)'); g.addColorStop(1, 'rgba(255,255,255,.3)');
+      ctx.strokeStyle = g; ctx.lineWidth = 7;
+      ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(w, y); ctx.stroke();
+      ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(255,255,255,.4)';
+      ctx.setLineDash([2, 9]); ctx.lineDashOffset = REDUCED ? 0 : -t * .04 - i * 3;
+      ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(w, y); ctx.stroke();
+      ctx.setLineDash([]);
+    });
+
+    // the gate: a glowing line with a pulse running along it
+    const gg = ctx.createLinearGradient(0, 0, 0, h);
+    gg.addColorStop(0, 'rgba(255,255,255,.1)'); gg.addColorStop(.5, 'rgba(255,255,255,.75)'); gg.addColorStop(1, 'rgba(255,255,255,.1)');
+    ctx.strokeStyle = gg; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(split, 2); ctx.lineTo(split, h - 2); ctx.stroke();
+    if (!REDUCED) {
+      const gy = (Math.sin(t * .0012) * .5 + .5) * (h - 20) + 10;
+      glow(ctx, GLOW_W, split, gy, 16, .6);
+      glow(ctx, GLOW_B, split, h / 2, 40, .25);
     }
+
+    // particles: move, then chaos links, then trails + heads
+    const pts = [];
+    for (const p of F.parts) {
+      if (!REDUCED) {
+        const e0 = smooth(clamp((p.x - split) / conv));
+        p.x += p.v * (1 + e0 * 1.3);
+        if (p.x > w + 4) { p.x = -4; p.y = 6 + Math.random() * (h - 12); }
+      }
+      const [y, e] = posY(p, p.x);
+      pts.push([p, p.x, y, e]);
+    }
+    // the chaos is a restless constellation: nearby particles link up and let go
+    ctx.lineWidth = .6;
+    const chaos = pts.filter(q => q[1] < split);
+    for (let i = 0; i < chaos.length; i++) {
+      const [, ax, ay] = chaos[i];
+      for (let j = i + 1; j < chaos.length; j++) {
+        const [, bx, by] = chaos[j];
+        const dx = bx - ax, dy = by - ay;
+        if (dx > 26 || dx < -26 || dy > 26 || dy < -26) continue;
+        const d = Math.hypot(dx, dy);
+        if (d > 26) continue;
+        ctx.strokeStyle = `rgba(170,190,255,${(1 - d / 26) * .35})`;
+        ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+      }
+    }
+    for (const [p, x, y, e] of pts) {
+      const c = mixRGB([175, 195, 255], [255, 255, 255], smooth(clamp((e - .4) / .6)));
+      // trail grows as the particle finds its line and speeds up
+      const L = 3 + e * 22 * p.v;
+      if (!REDUCED && L > 4) {
+        const [ty] = posY(p, x - L);
+        const g = ctx.createLinearGradient(x - L, ty, x, y);
+        g.addColorStop(0, `rgba(${c},0)`); g.addColorStop(1, `rgba(${c},${.35 + e * .45})`);
+        ctx.strokeStyle = g; ctx.lineWidth = p.s * .8;
+        ctx.beginPath(); ctx.moveTo(x - L, ty); ctx.lineTo(x, y); ctx.stroke();
+      }
+      ctx.fillStyle = `rgba(${c},${.8 + e * .2})`;
+      ctx.fillRect(x - p.s / 2, y - p.s / 2, p.s, p.s);
+      if (p.hot) glow(ctx, GLOW_W, x, y, 6 + e * 4, .35 + e * .3);
+    }
+    ctx.lineCap = 'butt';
   }
 
   // ---------- section observer: bg colour, active nav, reveal ----------
@@ -645,7 +942,10 @@
     P.x += (P.tx - P.x) * .07; P.y += (P.ty - P.y) * .07;
     const dy = scrollY - SC.last; SC.last = scrollY;
     SC.v += (dy - SC.v) * .18;
-    for (const c of G.clusters) c.h += ((c === G.hover ? 1 : 0) - c.h) * .12;
+    NOW = t;
+    for (const c of G.clusters) c.h += ((c === G.hover ? 1 : 0) - c.h) * .08;
+    updateClusters(t);
+    for (let i = SPK.length - 1; i >= 0; i--) if (t - SPK[i].b > SPK[i].life) SPK.splice(i, 1);
     drawStars();
     if (heroVisible || force) { drawHero(t); drawFlow(t); }
     drawBursts(t);

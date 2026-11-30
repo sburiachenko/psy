@@ -70,13 +70,15 @@ main, .foot { position: relative; z-index: 2; }
   display: flex; justify-content: space-between; align-items: center; gap: 10px;
   width: var(--nav-w); padding: 3px 0;
   font-family: var(--mono); font-size: 11px; text-decoration: none;
-  color: var(--muted); transition: color .2s;
+  color: var(--muted); transition: color .2s, background-size .25s ease;
+  background: linear-gradient(#fff, #fff) no-repeat 0 100% / 0% 1px;
 }
 #sidenav a::after {
   content: ""; width: 4px; height: 4px; border-radius: 50%;
   border: 1px solid currentColor; flex: none;
 }
 #sidenav a:hover, #sidenav a.active { color: #fff; }
+#sidenav a:hover { background-size: 100% 1px; }
 #sidenav a.active::after { background: #fff; border-color: #fff; }
 
 .corner-mark { position: fixed; left: 8px; bottom: 10px; z-index: 5; width: 18px; height: 18px; color: rgba(255,255,255,.8); }
@@ -89,14 +91,15 @@ main, .foot { position: relative; z-index: 2; }
 #sens { margin-top: -100vh; }
 .hero {
   position: sticky; top: 0; z-index: 2;
-  display: grid; grid-template-columns: minmax(380px, 30vw) 1fr;
+  display: grid; grid-template-columns: minmax(300px, 22vw) 1fr;
   gap: 10px; height: 100vh; padding: 10px;
 }
 .hero-panel { position: relative; z-index: 1; display: grid; grid-template-columns: auto 1fr; gap: 10px; min-height: 0; background: #0b1fb0; will-change: transform; }
-.hero-word { position: relative; width: 150px; display: flex; align-items: flex-end; }
+.hero-word { position: relative; width: calc(var(--word-fs, 150px) * .74 + 22px); display: flex; align-items: flex-end; }
+/* the brand word fills the whole column height: size and spacing are fitted in Hero.astro */
 .hero-word h1 {
-  margin: 0; font-weight: 500; letter-spacing: -.05em; line-height: .78;
-  font-size: min(150px, 14vh);
+  margin: 0; font-family: "Unbounded", var(--sans); font-weight: 700; text-transform: uppercase;
+  line-height: .74; font-size: var(--word-fs, 150px); letter-spacing: -.01em;
   writing-mode: vertical-rl; transform: rotate(180deg);
   white-space: nowrap; position: absolute; right: 0; bottom: 0;
 }
@@ -116,10 +119,12 @@ main, .foot { position: relative; z-index: 2; }
 #heroIndex { list-style: none; margin: 0; padding: 0; }
 #heroIndex a {
   display: flex; justify-content: space-between; text-decoration: none;
-  font-family: var(--mono); font-size: 12px; line-height: 1.2; padding: 1px 0;
+  font-family: var(--mono); font-size: 12px; line-height: 1.2; padding: 1px 0 2px;
+  /* hover: a thin white underline that draws across the whole row */
+  background: linear-gradient(#fff, #fff) no-repeat 0 100% / 0% 1px; transition: background-size .25s ease;
 }
 #heroIndex a span { padding-right: calc(var(--i) * 9px); opacity: .75; }
-#heroIndex a:hover, #heroIndex a.hl { color: var(--green); }
+#heroIndex a:hover, #heroIndex a.hl { color: #fff; background-size: 100% 1px; }
 
 .hero-map { position: relative; overflow: hidden; min-height: 70vh; pointer-events: none; }
 #graph { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
@@ -329,7 +334,7 @@ main, .foot { position: relative; z-index: 2; }
   .hero-panel { min-height: auto; grid-template-columns: 1fr; }
   .hero-word { width: auto; flex-direction: column; align-items: flex-start; }
   .hero-word h1, .hero-tag { position: static; writing-mode: horizontal-tb; transform: none; }
-  .hero-word h1 { font-size: 16vw; line-height: .9; }
+  .hero-word h1 { font-size: 22vw; line-height: .9; }
   .hero-col { display: grid; grid-template-columns: 1fr 1fr; }
   .pcard { min-height: 200px; }
   .hero-map { min-height: 80vh; }
