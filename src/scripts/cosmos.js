@@ -195,11 +195,32 @@
     ctx.lineCap = 'butt';
   }
 
+  // reading areas: the star dust, its links, the warp and the sparkles are wiped out behind text,
+  // with a soft stepped edge, so the copy reads clean while space stays alive around it
+  let textEls = null;
+  const CLEAR_STEPS = [[36, .4], [22, .4], [10, .45], [0, .6]];
+  function clearText(ctx) {
+    if (!textEls) textEls = [...document.querySelectorAll('.sec-main > *, .note-box, .foot')];
+    ctx.globalCompositeOperation = 'destination-out';
+    for (const el of textEls) {
+      const r = el.getBoundingClientRect();
+      if (r.bottom < -40 || r.top > ST.h + 40 || !r.width) continue;
+      for (const [pad, a] of CLEAR_STEPS) {
+        ctx.fillStyle = `rgba(0,0,0,${a})`;
+        ctx.beginPath();
+        ctx.roundRect(r.left - pad, r.top - pad, r.width + pad * 2, r.height + pad * 2, pad);
+        ctx.fill();
+      }
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
   function drawStars() {
     ST.ctx.clearRect(0, 0, ST.w, ST.h);
     paintStars(ST.ctx, 1);
     drawWarp();
     paintSparks(ST.ctx, NOW);
+    clearText(ST.ctx);
   }
 
   // ---------- the map: clusters (= sections) with leaves ----------
@@ -996,34 +1017,118 @@
   }, { threshold: .12 });
   document.querySelectorAll('.sec-main > *, .note-box').forEach(el => { el.classList.add('reveal'); revIO.observe(el); });
 
-  // ---------- wires: nav dot → visible cards, cards → notes, cursor → card ----------
-  const wires = document.getElementById('wires');
+  // ---------- wires: one ray nav → the section's main block, rays block → floating notes ----------
+  // Same look as the focus rays on the titles: grows out from its source, faint → bright gradient,
+  // an impulse running toward the target and a soft glow where it lands.
+  const wiresC = document.getElementById('wires');
+  const WR = { ctx: null, w: 0, h: 0, rays: new Map() };
+  const WIRE_W = '255,255,255', WIRE_G = NEON.join(',');
   let hoverCard = null;
-  function drawWires() {
-    if (!active || !sidenav.classList.contains('on') || innerWidth <= 1000) { wires.innerHTML = ''; return; }
-    const link = navLinks.find(a => a.dataset.id === active.id);
-    const lr = link.getBoundingClientRect();
-    const sx = lr.right - 2, sy = lr.top + lr.height / 2;
-    let out = '';
-    const targets = active.querySelectorAll('.sec-main > .card, .sec-main > .card-row > .card, .sec-main > .grid4 > p, .sec-main > .stories > .card, .sec-main > .prices > .card');
-    let firstCard = null;
-    targets.forEach(el => {
-      const r = el.getBoundingClientRect();
-      if (r.top > 40 && r.top < innerHeight - 40) {
-        out += `<line x1="${sx}" y1="${sy}" x2="${r.left + 1}" y2="${r.top + 1}"/>`;
-        if (!firstCard && el.classList.contains('card')) firstCard = r;
+  // the section's main block: its first card (or, in a section without cards, its first real block)
+  const mainOf = new Map();
+  const mainBlock = sec => {
+    if (!mainOf.has(sec)) mainOf.set(sec, sec.querySelector('.sec-main .card') || sec.querySelector('.sec-main > :not(.intro-line):not(.sample-note)'));
+    return mainOf.get(sec);
+  };
+  const blocksOf = new Map();
+  const blocks = sec => {
+    if (!blocksOf.has(sec)) blocksOf.set(sec, [...sec.querySelectorAll('.sec-main > :not(.intro-line):not(.sample-note)')]);
+    return blocksOf.get(sec);
+  };
+
+  // key = identity of the ray: it grows again whenever it appears anew
+  function wireRay(ctx, key, x0, y0, x1, y1, t, cc, a, ease0 = 1) {
+    let r = WR.rays.get(key);
+    if (!r) {
+      r = { t0: t, sx: x0, sy: y0, ph: Math.random(), sp: .00045 + Math.random() * .0003 };
+      WR.rays.set(key, r);
+    }
+    r.seen = t;
+    // the source may glide (notes switch to the block beside them), the target is exact
+    r.sx += (x0 - r.sx) * ease0; r.sy += (y0 - r.sy) * ease0;
+    const sx = r.sx, sy = r.sy;
+    const g = REDUCED ? 1 : smooth(clamp((t - r.t0) / 650));
+    if (g <= .001) return;
+    const ex = lerp(sx, x1, g), ey = lerp(sy, y1, g);
+    const gr = ctx.createLinearGradient(sx, sy, ex, ey);
+    gr.addColorStop(0, `rgba(${cc},${.05 * a})`); gr.addColorStop(1, `rgba(${cc},${.38 * a})`);
+    ctx.strokeStyle = gr; ctx.lineWidth = .8;
+    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke();
+    // the growing tip carries a spark; once it lands, impulses run along it
+    if (g < .98) glow(ctx, GLOW_W, ex, ey, 6, .35 * a);
+    else {
+      if (!REDUCED) {
+        const p = (t * r.sp + r.ph) % 1;
+        paintPulse(ctx, sx, sy, x1, y1, p, Math.sin(p * Math.PI) * .55 * a, cc, Math.min(.3, 60 / (Math.hypot(x1 - sx, y1 - sy) || 1)));
       }
+      glow(ctx, cc === WIRE_G ? GLOW_N : GLOW_W, x1, y1, 8, .3 * a);
+      ctx.fillStyle = `rgba(${cc},${.8 * a})`;
+      ctx.fillRect(x1 - 1, y1 - 1, 2, 2);
+    }
+  }
+
+  // notes drift gently in free space, a little apart from the blocks
+  // (only beside the content: at ≤1280px the notes wrap under it and stay put)
+  const noteBoxes = [...document.querySelectorAll('.note-box')];
+  let floated = false;
+  function floatNotes(t) {
+    if (innerWidth <= 1280 || REDUCED) {
+      if (floated) { noteBoxes.forEach(n => { n.style.translate = ''; }); floated = false; }
+      return;
+    }
+    floated = true;
+    noteBoxes.forEach((n, i) => {
+      const r = n.getBoundingClientRect();
+      if (r.bottom < -100 || r.top > innerHeight + 100) return;
+      const x = 18 + Math.sin(t * .00041 + i * 1.9) * 7 + Math.sin(t * .00017 + i) * 4;
+      const y = Math.sin(t * .00033 + i * 2.7) * 9 + Math.cos(t * .00013 + i * .7) * 5;
+      n.style.translate = `${x.toFixed(1)}px ${y.toFixed(1)}px`;
     });
-    const note = active.querySelector('.note-box');
-    if (firstCard && note && innerWidth > 1280) {
-      const nr = note.getBoundingClientRect();
-      if (nr.top > 0 && nr.top < innerHeight) out += `<line class="g" x1="${firstCard.right}" y1="${firstCard.top + 1}" x2="${nr.left}" y2="${nr.top + 10}"/>`;
+  }
+
+  function drawWires(t) {
+    const { ctx, w, h } = WR;
+    if (!ctx) return;
+    ctx.clearRect(0, 0, w, h);
+    if (active && sidenav.classList.contains('on') && innerWidth > 1000) {
+      const fade = 1 - clamp((Math.abs(SC.v) - 30) / 40);
+      // 1) nav → main block: lands on its top-left corner, then slides down the left edge as it scrolls
+      const link = navLinks.find(a => a.dataset.id === active.id);
+      const main = mainBlock(active);
+      if (link && main) {
+        const lr = link.getBoundingClientRect(), mr = main.getBoundingClientRect();
+        if (mr.bottom > 60 && mr.top < h - 40) {
+          const ty = Math.min(Math.max(mr.top + 1, 40), mr.bottom - 20);
+          wireRay(ctx, 'nav:' + active.id, lr.right - 2, lr.top + lr.height / 2, mr.left + 1, ty, t, WIRE_W, fade);
+        }
+      }
+      // 2) block → each note: from the right edge of the block beside the note
+      if (innerWidth > 1280) {
+        active.querySelectorAll('.note-box').forEach((note, i) => {
+          const nr = note.getBoundingClientRect();
+          if (nr.bottom < 20 || nr.top > h - 20) return;
+          const ty = nr.top + 12;
+          let best = null, bd = Infinity;
+          for (const b of blocks(active)) {
+            const br = b.getBoundingClientRect();
+            if (br.bottom < 0 || br.top > h) continue;
+            const d = ty < br.top ? br.top - ty : ty > br.bottom ? ty - br.bottom : 0;
+            if (d < bd) { bd = d; best = br; }
+          }
+          if (!best) return;
+          const sy = Math.min(Math.max(ty, best.top + 12), best.bottom - 12);
+          const key = 'note:' + active.id + ':' + i;
+          wireRay(ctx, key, best.right, sy, nr.left, ty, t, WIRE_G, fade, WR.rays.has(key) ? .18 : 1);
+        });
+      }
+      if (FINE && hoverCard) {
+        const r = hoverCard.getBoundingClientRect();
+        ctx.strokeStyle = 'rgba(60,240,166,.5)'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(P.cx, P.cy); ctx.lineTo(r.left + 1, r.top + 1); ctx.stroke();
+      }
     }
-    if (FINE && hoverCard) {
-      const r = hoverCard.getBoundingClientRect();
-      out += `<line class="g" x1="${P.cx}" y1="${P.cy}" x2="${r.left + 1}" y2="${r.top + 1}"/>`;
-    }
-    wires.innerHTML = out;
+    // rays that weren't drawn this frame grow again next time they appear
+    for (const [k, r] of WR.rays) if (r.seen !== t) WR.rays.delete(k);
   }
 
   // ---------- cursor ring + card tilt ----------
@@ -1132,6 +1237,7 @@
     buildStars(); buildGraph(); buildFlow();
     Object.assign(BL, fitCanvas(burstC));
     bursts.forEach(buildBurst);
+    Object.assign(WR, fitCanvas(wiresC));
   }
   let resizeT;
   addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => { buildAll(); frame(performance.now(), true); }, 150); });
@@ -1158,7 +1264,8 @@
     if (heroVisible || force) { drawHero(t); drawFlow(t); }
     drawBursts(t);
     updateActive();
-    drawWires();
+    floatNotes(t);
+    drawWires(t);
     drawCursor();
   }
   function loop(t) { frame(t); requestAnimationFrame(loop); }
