@@ -1,0 +1,462 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Мольфар — Molfa</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Unbounded:wght@700&display=swap" rel="stylesheet">
+<style>
+  html, body { margin: 0; height: 100%; background: #0b1fb0; overflow: hidden; color: #fff;
+    font-family: 'JetBrains Mono', ui-monospace, monospace; }
+  /* inside the site's popup (?embed) the popup shows its own hint */
+  .embed .hint { display: none; }
+  canvas { display: block; cursor: grab; touch-action: none; }
+  canvas.drag { cursor: grabbing; }
+  #leaders { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .label { position: fixed; left: 0; top: 0; pointer-events: none; font-size: 13px; line-height: 1.35;
+    white-space: nowrap; will-change: transform, opacity; }
+  .label b { display: block; font-weight: 500; font-size: 19px; }
+  .label b small { font-size: 12px; font-weight: 400; margin-left: 4px; }
+  .label.right { text-align: right; }
+  .hint { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); font-size: 11px;
+    opacity: .5; letter-spacing: .08em; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<svg id="leaders"></svg>
+<div id="labels"></div>
+<div class="hint">ТЯГНИ, ЩОБ ПОКРУТИТИ</div>
+
+<script>if (/[?&]embed\b/.test(location.search)) document.documentElement.classList.add('embed');</script>
+<script type="module">
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+// ───────────────────────── налаштування ─────────────────────────
+const CONFIG = {
+  bg: '#0b1fb0',                    // синій сайту (розділ «Сенс», панель інтро)
+  modelUrl: './gnome.glb',          // якщо файл є — замінить зібраного з примітивів гнома
+  radius: 2.9,                      // радіус сфери з ліній
+  arcTexts: [                       // текст, що йде по орбіті
+    { text: 'ТИША', ring: 4, at: 100 },
+    { text: 'ВИБІР', ring: 5, at: 280 },
+  ],
+  labels: [                         // anchor — точка на гномі, ring/at — точка на орбіті
+    { n: '01', title: 'Вхід · тиша і запит',      value: '04:00', unit: 'ранку',       anchor: 'hat',   ring: 2, at: 40 },
+    { n: '02', title: 'Корені · вишивка роду',    value: '12',    unit: 'матеріалів',  anchor: 'cuff',  ring: 3, at: 200 },
+    { n: '03', title: 'Символ — лише двері',      value: '3',     unit: 'етапи шляху', anchor: 'runes', ring: 1, at: 160 },
+    { n: '04', title: 'Час і рамка — священні',                                        anchor: 'beard', ring: 0, at: 20 },
+    { n: '05', title: 'Гевура × Хесед — межа і прийняття',                             anchor: 'belt',  ring: 2, at: 250 },
+    { n: '06', title: 'Вихід — крок у життя',                                          anchor: 'boots', ring: 3, at: 320 },
+  ],
+};
+
+// ───────────────────────── сцена ─────────────────────────
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(CONFIG.bg);
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.55;
+
+const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 100);
+scene.add(new THREE.HemisphereLight('#fff4e6', '#2a2f8a', 1.1));
+const key = new THREE.DirectionalLight('#fff1dd', 2.2); key.position.set(3, 5, 6); scene.add(key);
+const rim = new THREE.DirectionalLight('#8fa2ff', 1.6); rim.position.set(-5, 3, -4); scene.add(rim);
+
+const world = new THREE.Group(); scene.add(world);
+
+// ───────────────────────── текстури ─────────────────────────
+function canvasTex(w, h, draw, { repeat, color = true } = {}) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c);
+  if (color) t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...repeat); }
+  return t;
+}
+const rnd = (a, b) => a + Math.random() * (b - a);
+
+function weave(ctx, w, h, base, amt = 18) {
+  ctx.fillStyle = base; ctx.fillRect(0, 0, w, h);
+  for (let i = 0; i < w * h / 60; i++) {
+    const v = rnd(-amt, amt) | 0;
+    ctx.fillStyle = v > 0 ? `rgba(255,255,255,${v / 255})` : `rgba(0,0,0,${-v / 255})`;
+    ctx.fillRect(rnd(0, w), rnd(0, h), rnd(2, 6), 1.2);
+  }
+}
+
+// орнамент «хрестиком»: ромби, як на вишиванці
+const STITCH = { d: '#2a1a12', r: '#b3262b', o: '#e08a1e', b: '#1f4fa0', g: '#2f7d3a' };
+function diamond(i, j) {
+  const d = Math.abs(i - 4) + Math.abs(j - 4);
+  return d === 4 ? 'd' : d === 3 ? 'r' : d === 2 ? 'o' : d === 1 ? 'g' : d === 0 ? 'b' : null;
+}
+function embroidery(ctx, x, y, w, h, s, vertical) {
+  ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+  const cols = Math.ceil(w / s), rows = Math.ceil(h / s);
+  for (let cx = 0; cx < cols; cx++) for (let cy = 0; cy < rows; cy++) {
+    const along = vertical ? cy : cx, across = vertical ? cx : cy;
+    const span = vertical ? cols : rows;
+    let key = null;
+    if (across === 0 || across === span - 1) key = 'r';
+    else { const off = Math.floor((span - 9) / 2); key = diamond(along % 10, across - off); }
+    if (!key) continue;
+    const px = x + cx * s, py = y + cy * s;
+    ctx.fillStyle = STITCH[key]; ctx.fillRect(px + .6, py + .6, s - 1.2, s - 1.2);
+    ctx.strokeStyle = 'rgba(0,0,0,.22)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(px + 1, py + 1); ctx.lineTo(px + s - 1, py + s - 1);
+    ctx.moveTo(px + s - 1, py + 1); ctx.lineTo(px + 1, py + s - 1); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+const shirtTex = canvasTex(2048, 1024, (ctx, w, h) => {
+  weave(ctx, w, h, '#ebe2cd');
+  const belt = 0.56 * h;
+  ctx.fillStyle = '#5d5238'; ctx.fillRect(0, belt, w, h - belt);       // штани нижче пояса
+  // вертикальні смуги орнаменту по обидва боки пазухи (перед сфери — u = 0.25)
+  const fx = 0.25 * w, s = 9;
+  embroidery(ctx, fx - 120, 0.16 * h, 11 * s, belt - 0.16 * h, s, true);
+  embroidery(ctx, fx + 120 - 11 * s, 0.16 * h, 11 * s, belt - 0.16 * h, s, true);
+  embroidery(ctx, fx - 40, 0.2 * h, 80, 90, 8, false);                  // нагрудний мотив
+  embroidery(ctx, 0, belt - 0.06 * h, w, 11 * s, s, false);             // подол над поясом
+});
+const bandTex = canvasTex(512, 72, (ctx, w, h) => { weave(ctx, w, h, '#ebe2cd'); embroidery(ctx, 0, 0, w, h, 8, false); },
+  { repeat: [3, 1] });
+const beltTex = canvasTex(64, 256, (ctx, w, h) => {
+  const stripes = ['#8f1f22', '#a8282b', '#2a1a12', '#a8282b', '#e0a43a', '#a8282b', '#2f7d3a', '#a8282b', '#8f1f22'];
+  const sh = h / stripes.length;
+  stripes.forEach((c, i) => { ctx.fillStyle = c; ctx.fillRect(0, i * sh, w, sh * (c === '#a8282b' ? 1 : .55) + 1); });
+  for (let i = 0; i < 400; i++) { ctx.fillStyle = `rgba(0,0,0,${rnd(0, .15)})`; ctx.fillRect(rnd(0, w), rnd(0, h), 1, 3); }
+}, { repeat: [12, 1] });
+const strandBump = canvasTex(256, 256, (ctx, w, h) => {
+  ctx.fillStyle = '#808080'; ctx.fillRect(0, 0, w, h);
+  for (let i = 0; i < 260; i++) {
+    const g = rnd(60, 200) | 0; ctx.strokeStyle = `rgb(${g},${g},${g})`; ctx.lineWidth = rnd(1, 3);
+    const x = rnd(0, w); ctx.beginPath(); ctx.moveTo(x, 0); ctx.bezierCurveTo(x + rnd(-8, 8), h / 3, x + rnd(-8, 8), h * 2 / 3, x + rnd(-6, 6), h); ctx.stroke();
+  }
+}, { repeat: [3, 2], color: false });
+const feltBump = canvasTex(256, 256, (ctx, w, h) => {
+  ctx.fillStyle = '#808080'; ctx.fillRect(0, 0, w, h);
+  for (let i = 0; i < 9000; i++) { const g = rnd(90, 170) | 0; ctx.fillStyle = `rgb(${g},${g},${g})`; ctx.fillRect(rnd(0, w), rnd(0, h), rnd(1, 3), rnd(1, 3)); }
+}, { repeat: [4, 4], color: false });
+
+// ───────────────────────── матеріали ─────────────────────────
+const clay = (color, o = {}) => new THREE.MeshPhysicalMaterial({
+  color, roughness: .82, sheen: .5, sheenRoughness: .7,
+  sheenColor: new THREE.Color(color).offsetHSL(0, 0, .18), ...o });
+const M = {
+  skin: clay('#f2c3a6', { roughness: .6, sheen: .2 }),
+  nose: clay('#ee9f8b', { roughness: .55, sheen: .2 }),
+  eye: new THREE.MeshPhysicalMaterial({ color: '#0d0b0b', roughness: .15, clearcoat: 1 }),
+  beard: clay('#9d9da2', { roughness: .95, bumpMap: strandBump, bumpScale: 2.5 }),
+  hat: clay('#5f5841', { bumpMap: feltBump, bumpScale: 1.4, roughness: .95 }),
+  shirt: clay('#ffffff', { map: shirtTex, bumpMap: feltBump, bumpScale: .5 }),
+  sleeve: clay('#ebe2cd', { bumpMap: feltBump, bumpScale: .5 }),
+  band: clay('#ffffff', { map: bandTex }),
+  vest: clay('#3e2719', { side: THREE.DoubleSide, bumpMap: feltBump, bumpScale: 1 }),
+  belt: clay('#ffffff', { map: beltTex, side: THREE.DoubleSide }),
+  pants: clay('#5d5238'),
+  boot: clay('#4a2a1b', { roughness: .45, sheen: .1 }),
+  wood: clay('#6b3f22', { roughness: .7, bumpMap: strandBump, bumpScale: 3 }),
+};
+
+// ───────────────────────── гном з примітивів ─────────────────────────
+const anchors = {};
+function mesh(geo, mat, p = [0, 0, 0], s = [1, 1, 1], r = [0, 0, 0], parent) {
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(...p); m.scale.set(...s); m.rotation.set(...r);
+  (parent || this).add(m); return m;
+}
+function anchor(name, parent, p) { const o = new THREE.Object3D(); o.position.set(...p); parent.add(o); anchors[name] = o; return o; }
+
+function buildGnome() {
+  const g = new THREE.Group();
+  const add = mesh.bind(g);
+  const sph = (r, ws = 48, hs = 32) => new THREE.SphereGeometry(r, ws, hs);
+
+  // ноги й чоботи
+  for (const sx of [-1, 1]) {
+    add(new THREE.CapsuleGeometry(.23, .3, 8, 24), M.pants, [sx * .34, .5, 0]);
+    add(sph(.3), M.boot, [sx * .34, .16, .08], [1, .58, 1.35]);
+  }
+  // тулуб (сорочка + штани в одній текстурі)
+  const body = add(sph(1, 96, 64), M.shirt, [0, 1.35, 0], [1.05, 1, .92]);
+  // кептар — сфера з вирізом спереду
+  const open = .5;
+  add(new THREE.SphereGeometry(1, 96, 48, Math.PI / 2 + open, Math.PI * 2 - open * 2, .3, 1.45), M.vest,
+    [0, 1.35, 0], [1.085, 1.025, .955]);
+  // крайка
+  add(new THREE.CylinderGeometry(1, 1, .26, 96, 1, true), M.belt, [0, 1.15, 0], [1.07, 1, .945]);
+  add(new THREE.PlaneGeometry(.2, .55), M.belt, [.42, .88, .93], [1, 1, 1], [-.25, .45, .05]);
+  anchor('belt', g, [.75, 1.15, .68]);
+
+  // руки
+  const arm = (side, rz, rx) => {
+    const a = new THREE.Group(); a.position.set(side * .9, 1.82, 0); a.rotation.set(rx, 0, rz); g.add(a);
+    mesh(new THREE.CapsuleGeometry(.21, .55, 8, 24), M.sleeve, [0, -.42, 0], [1, 1, 1], [0, 0, 0], a);
+    mesh(new THREE.CylinderGeometry(.225, .225, .14, 48, 1, true), M.band, [0, -.74, 0], [1, 1, 1], [0, 0, 0], a);
+    const hand = mesh(sph(.18), M.skin, [0, -.93, 0], [1, 1.05, 1], [0, 0, 0], a);
+    return { a, hand };
+  };
+  const left = arm(1, .32, 0);
+  anchor('cuff', left.a, [.12, -.74, .18]);
+  const right = arm(-1, -.78, -.55);
+
+  // голова
+  add(sph(.58, 64, 48), M.skin, [0, 2.45, 0]);
+  for (const sx of [-1, 1]) {
+    add(sph(.15), M.skin, [sx * .57, 2.47, -.02], [.6, 1, .9]);
+    add(sph(.065), M.eye, [sx * .19, 2.58, .52]);
+    add(new THREE.CapsuleGeometry(.07, .2, 6, 16), M.beard, [sx * .22, 2.74, .47], [1, 1, 1], [0, 0, sx * 1.25]);
+    add(sph(.22), M.beard, [sx * .48, 2.3, .22], [.7, 1.1, .8]);                       // бакенбарди
+    add(new THREE.CapsuleGeometry(.12, .28, 8, 20), M.beard, [sx * .2, 2.3, .66], [1, 1, .9], [0, sx * -.3, sx * 1.15]); // вуса
+  }
+  add(sph(.16), M.nose, [0, 2.44, .6], [1, .9, 1]);
+  // борода
+  add(sph(.62, 64, 48), M.beard, [0, 1.85, .5], [1.12, 1.05, .6]);
+  add(sph(.42), M.beard, [0, 1.42, .72], [1.05, 1.15, .55]);
+  add(sph(.32), M.beard, [-.38, 1.6, .62], [1, 1.15, .55]);
+  add(sph(.32), M.beard, [.38, 1.6, .62], [1, 1.15, .55]);
+  anchor('beard', g, [.3, 1.6, 1.0]);
+
+  // ковпак із вигнутим кінчиком
+  const hatGeo = new THREE.ConeGeometry(.68, 1.75, 96, 40);
+  const pos = hatGeo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const t = (pos.getY(i) + .875) / 1.75;
+    pos.setX(i, pos.getX(i) + .18 * t * t * t);
+    pos.setZ(i, pos.getZ(i) - .1 * t * t);
+  }
+  hatGeo.computeVertexNormals();
+  add(hatGeo, M.hat, [0, 3.6, -.02], [1, 1, 1], [-.06, 0, 0]);
+  add(new THREE.TorusGeometry(.66, .07, 16, 96), M.hat, [0, 2.74, .03], [1, 1, 1], [Math.PI / 2 - .06, 0, 0]);
+  anchor('hat', g, [.12, 3.55, .45]);
+
+  anchor('boots', g, [.34, .16, .5]);
+
+  // посох у правій руці
+  g.updateMatrixWorld(true);
+  const h = right.hand.getWorldPosition(new THREE.Vector3());
+  const curve = new THREE.CatmullRomCurve3([
+    [h.x + .1, .02, h.z + .05], [h.x + .03, h.y - .7, h.z], [h.x, h.y, h.z],
+    [h.x - .06, h.y + .8, h.z + .02], [h.x + .04, h.y + 1.5, h.z], [h.x - .02, h.y + 1.95, h.z],
+  ].map(p => new THREE.Vector3(...p)));
+  add(new THREE.TubeGeometry(curve, 80, .065, 12), M.wood);
+  add(new THREE.SphereGeometry(.065, 16, 12), M.wood, curve.getPoint(1).toArray());
+  const twig = new THREE.CatmullRomCurve3([curve.getPoint(.78), new THREE.Vector3(h.x + .2, h.y + 1.62, h.z), new THREE.Vector3(h.x + .3, h.y + 1.82, h.z)]);
+  add(new THREE.TubeGeometry(twig, 20, .04, 8), M.wood);
+
+  // руни, що світяться
+  const runeTex = canvasTex(128, 512, (ctx, w, hh) => {
+    ctx.fillStyle = '#ffd77a'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.shadowColor = '#ffb030'; ctx.shadowBlur = 18;
+    ctx.font = '110px "Segoe UI Historic", "Noto Sans Runic", serif';
+    ['ᚠ', 'ᚱ', 'ᛗ'].forEach((r, i) => { ctx.fillText(r, w / 2, 90 + i * 160); ctx.fillText(r, w / 2, 90 + i * 160); });
+  });
+  const runeY = h.y + 1.1;
+  const runes = add(new THREE.PlaneGeometry(.28, 1.0),
+    new THREE.MeshBasicMaterial({ map: runeTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }),
+    [curve.getPoint(.62).x, runeY, h.z + .07]);
+  const glowTex = canvasTex(128, 128, (ctx, w) => {
+    const gr = ctx.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
+    gr.addColorStop(0, 'rgba(255,200,90,.55)'); gr.addColorStop(1, 'rgba(255,200,90,0)');
+    ctx.fillStyle = gr; ctx.fillRect(0, 0, w, w);
+  });
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+  glow.position.copy(runes.position); glow.scale.set(.9, 1.3, 1); g.add(glow);
+  const light = new THREE.PointLight('#ffb347', 1.2, 2.5); light.position.copy(runes.position).add(new THREE.Vector3(0, 0, .3)); g.add(light);
+  anchor('runes', g, runes.position.toArray());
+
+  return { g, body, runes, glow, light, eyes: g.children.filter(c => c.material === M.eye) };
+}
+
+const gnome = new THREE.Group();
+gnome.scale.setScalar(.9);
+gnome.position.y = -1.98;
+world.add(gnome);
+const G = buildGnome();
+gnome.add(G.g);
+
+// якщо поруч лежить gnome.glb — використати його
+new GLTFLoader().load(CONFIG.modelUrl, gltf => {
+  const m = gltf.scene, box = new THREE.Box3().setFromObject(m), size = box.getSize(new THREE.Vector3());
+  const k = 4.4 / size.y; m.scale.setScalar(k);
+  const c = box.getCenter(new THREE.Vector3());
+  m.position.set(-c.x * k, -box.min.y * k, -c.z * k);
+  G.g.children.forEach(ch => { if (ch.isMesh || ch.isSprite || ch.isGroup || ch.isLight) ch.visible = false; });
+  G.g.add(m);
+}, undefined, () => {});
+
+// ───────────────────────── сфера з ліній ─────────────────────────
+const R = CONFIG.radius;
+const orbit = new THREE.Group(); world.add(orbit);
+const lineMat = new THREE.LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: .6 });
+const dotTex = canvasTex(64, 64, (ctx, w) => {
+  ctx.fillStyle = CONFIG.bg; ctx.strokeStyle = '#fff'; ctx.lineWidth = 6;
+  ctx.beginPath(); ctx.arc(w / 2, w / 2, w / 2 - 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+});
+const dotMat = new THREE.SpriteMaterial({ map: dotTex, depthWrite: false });
+const deg = THREE.MathUtils.degToRad;
+
+const RINGS = [
+  { rot: [90, 0, 0],   speed: .05 },
+  { rot: [0, 0, 0],    speed: -.04 },
+  { rot: [0, 58, 0],   speed: .06 },
+  { rot: [0, -58, 0],  speed: -.05 },
+  { rot: [62, 0, 18],  speed: .07 },
+  { rot: [-64, 0, -28], speed: -.06 },
+  { rot: [90, 0, 0], r: R * .55, offset: 2.4, speed: .03 },
+  { rot: [74, 30, 0], r: R * .8, offset: -1.7, speed: -.04 },
+];
+const rings = RINGS.map(cfg => {
+  const r = cfg.r || R;
+  const tilt = new THREE.Group(); tilt.rotation.set(deg(cfg.rot[0]), deg(cfg.rot[1]), deg(cfg.rot[2]));
+  const spin = new THREE.Group(); spin.position.z = cfg.offset || 0; tilt.add(spin); orbit.add(tilt);
+  const pts = []; for (let i = 0; i <= 256; i++) { const a = i / 256 * Math.PI * 2; pts.push(new THREE.Vector3(Math.cos(a) * r, Math.sin(a) * r, 0)); }
+  spin.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), lineMat));
+  for (let i = 0; i < 2; i++) {
+    const d = new THREE.Sprite(dotMat), a = rnd(0, Math.PI * 2);
+    d.position.set(Math.cos(a) * r, Math.sin(a) * r, 0); d.scale.setScalar(.09); spin.add(d);
+  }
+  return { tilt, spin, r, speed: cfg.speed };
+});
+const pointOnRing = (i, angleDeg) => {
+  const { spin, r } = rings[i], a = deg(angleDeg), o = new THREE.Object3D();
+  o.position.set(Math.cos(a) * r, Math.sin(a) * r, 0); spin.add(o); return o;
+};
+
+// ───────────────────────── текст по дузі ─────────────────────────
+await document.fonts.load('700 200px Unbounded', CONFIG.arcTexts.map(t => t.text).join('')).catch(() => {});
+await document.fonts.load('400 13px "JetBrains Mono"', 'Вхід').catch(() => {});
+const ARC_H = .5;
+for (const { text, ring, at } of CONFIG.arcTexts) {
+  const { spin, r } = rings[ring];
+  const measure = document.createElement('canvas').getContext('2d');
+  measure.font = '700 200px Unbounded, sans-serif';
+  const widths = [...text].map(ch => measure.measureText(ch).width / 200 * ARC_H * 1.05);
+  let a = deg(at);
+  [...text].forEach((ch, i) => {
+    const w = widths[i];
+    const tex = canvasTex(256, 256, (ctx, cw, ch2) => {
+      ctx.fillStyle = '#fff'; ctx.font = '700 200px Unbounded, sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(ch, cw / 2, ch2 / 2 + 10);
+    });
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(ARC_H * 1.0 * (256 / 200) , ARC_H * (256 / 200)),
+      new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide, depthWrite: false, toneMapped: false }));
+    a -= (w / 2) / r;
+    plane.position.set(Math.cos(a) * (r + ARC_H * .55), Math.sin(a) * (r + ARC_H * .55), 0);
+    plane.rotation.z = a - Math.PI / 2;
+    spin.add(plane);
+    a -= (w / 2 + .04) / r;
+  });
+}
+
+// ───────────────────────── виноски ─────────────────────────
+const svg = document.getElementById('leaders');
+const labelBox = document.getElementById('labels');
+const callouts = CONFIG.labels.map(l => {
+  const el = document.createElement('div'); el.className = 'label';
+  el.innerHTML = `${l.n} · ${l.title}${l.value ? `<b>${l.value}<small>${l.unit}</small></b>` : ''}`;
+  labelBox.appendChild(el);
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('fill', 'none'); path.setAttribute('stroke', '#fff'); path.setAttribute('stroke-width', '1');
+  svg.appendChild(path);
+  const marker = new THREE.Sprite(dotMat); marker.scale.setScalar(.11 / .9);
+  anchors[l.anchor].add(marker);
+  const ringDot = new THREE.Sprite(dotMat); ringDot.scale.setScalar(.08);
+  const rp = pointOnRing(l.ring, l.at); rp.add(ringDot);
+  return { el, path, from: anchors[l.anchor], to: rp };
+});
+
+// ───────────────────────── взаємодія ─────────────────────────
+let W = 0, H = 0;
+const EMBED = document.documentElement.classList.contains('embed');
+function resize() {
+  W = innerWidth; H = innerHeight;
+  renderer.setSize(W, H); camera.aspect = W / H;
+  const t = Math.tan(deg(camera.fov / 2)), need = R * 1.3;
+  camera.position.set(0, .2, Math.max(need / t, need / (t * camera.aspect)));
+  camera.lookAt(0, 0, 0);
+  // in the site's popup the text card sits bottom-left: move the scene right (or up, on phones)
+  if (EMBED) camera.setViewOffset(W, H, W > 900 ? -Math.min(170, W * .1) : 0, W <= 700 ? H * .17 : 0, W, H);
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize); resize();
+
+let dragging = false, lx = 0, ly = 0, velY = 0, velX = 0, rotX = 0;
+const cvs = renderer.domElement;
+cvs.addEventListener('pointerdown', e => { dragging = true; lx = e.clientX; ly = e.clientY; cvs.setPointerCapture(e.pointerId); cvs.classList.add('drag'); });
+addEventListener('pointerup', () => { dragging = false; cvs.classList.remove('drag'); });
+addEventListener('pointermove', e => {
+  if (!dragging) return;
+  velY = (e.clientX - lx) * .006; velX = (e.clientY - ly) * .004;
+  lx = e.clientX; ly = e.clientY;
+});
+
+// ───────────────────────── цикл ─────────────────────────
+const v = new THREE.Vector3(), c = new THREE.Vector3();
+function screen(obj) {
+  obj.getWorldPosition(v);
+  const depth = v.clone().applyMatrix4(camera.matrixWorldInverse).z;
+  v.project(camera);
+  return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H, depth };
+}
+const centerDepth = () => c.set(0, 0, 0).applyMatrix4(camera.matrixWorldInverse).z;
+const clock = new THREE.Clock();
+
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), .05), t = clock.elapsedTime;
+
+  // гном обертається всередині сфери, сфера — у свій бік
+  gnome.rotation.y += dt * .45 + velY;
+  orbit.rotation.y -= dt * .12 - velY * .6;
+  rotX = THREE.MathUtils.clamp(rotX + velX, -.5, .5);
+  world.rotation.x += (rotX - world.rotation.x) * .08;
+  if (!dragging) { velY *= .92; velX *= .9; rotX *= .985; }
+  rings.forEach(r => r.spin.rotation.z += dt * r.speed);
+
+  // «дихання», кліпання, пульс рун
+  G.g.position.y = Math.sin(t * 2) * .03;
+  G.body.scale.y = 1 + Math.sin(t * 2) * .012;
+  const blink = (t % 4.2) < .12 ? .1 : 1;
+  G.eyes.forEach(e => e.scale.y = blink);
+  const pulse = .75 + .25 * Math.sin(t * 3);
+  G.runes.material.opacity = pulse; G.glow.material.opacity = pulse; G.light.intensity = 1.2 * pulse;
+
+  renderer.render(scene, camera);
+
+  // виноски поверх 3D
+  const cd = centerDepth();
+  for (const k of callouts) {
+    const a = screen(k.from), b = screen(k.to);
+    const front = THREE.MathUtils.clamp(.62 + (Math.min(a.depth, b.depth + 1.2) - cd) * .9, .18, 1);
+    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, dx = b.x - a.x, dy = b.y - a.y;
+    k.path.setAttribute('d', `M${a.x},${a.y} Q${mx - dy * .25},${my + dx * .25} ${b.x},${b.y}`);
+    k.path.setAttribute('stroke-opacity', (front * .8).toFixed(2));
+    const right = b.x < W / 2;
+    k.el.classList.toggle('right', right);
+    k.el.style.opacity = front.toFixed(2);
+    k.el.style.transform = `translate(${right ? `calc(${b.x - 10}px - 100%)` : `${b.x + 10}px`}, calc(${b.y - 8}px - 100%))`;
+  }
+});
+</script>
+</body>
+</html>

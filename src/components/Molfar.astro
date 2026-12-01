@@ -1,0 +1,85 @@
+---
+/**
+ * Попап «Мольфар»: 3D-сцена (public/molfar/index.html) на весь екран + текст і заклики до дії.
+ * Відкривається з мапи (окремий промінь від центру, cosmos.js шле подію 'xp:open' з точкою кліку)
+ * або кнопкою з атрибутом data-xp-open. Сцена вантажиться лише при першому відкритті.
+ */
+---
+
+<div id="xp" class="xp" role="dialog" aria-modal="true" aria-labelledby="xpTitle" hidden>
+  <iframe id="xpFrame" title="3D-сцена: Мольфар у сфері" data-src="/molfar/index.html?embed"></iframe>
+
+  <button class="xp-close mono" type="button" data-xp-close>Закрити <span aria-hidden="true">×</span></button>
+
+  <div class="xp-copy">
+    <span class="mono xp-tag">Мольфар · образ провідника</span>
+    <h2 id="xpTitle">Той, хто тримає коло</h2>
+    <p>Мольфар не дає відповідей і не обирає за вас. Він тримає рамку — тишу, час, правила, — щоб ви могли чесно поговорити з собою.</p>
+    <p>Вишивка роду, руни на посоху, орбіти навколо — це лише символи. Символ — двері. Пройти крізь них можете тільки ви.</p>
+    <div class="xp-cta">
+      <a class="chip big" href="#vkhid" data-xp-close>Записатися на знайомство</a>
+      <a class="chip big ghost" href="#mekhanika" data-xp-close>Як влаштована гра</a>
+    </div>
+    <p class="mono xp-note">Знайомчий дзвінок — 20 хвилин, безкоштовно і ні до чого не зобов'язує</p>
+  </div>
+
+  <p class="mono xp-hint" aria-hidden="true">Тягніть, щоб покрутити · Esc — закрити</p>
+</div>
+
+<script>
+  const xp = document.getElementById('xp') as HTMLElement;
+  const frame = document.getElementById('xpFrame') as HTMLIFrameElement;
+  const closeBtn = xp.querySelector('.xp-close') as HTMLElement;
+  const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let back: HTMLElement | null = null;
+  let hideT = 0;
+
+  // the popup grows as a circle out of the point that was clicked (the node on the map)
+  function open(x = innerWidth / 2, y = innerHeight / 2) {
+    if (!frame.src) frame.src = frame.dataset.src as string;
+    clearTimeout(hideT);
+    xp.style.setProperty('--ox', `${x}px`);
+    xp.style.setProperty('--oy', `${y}px`);
+    back = document.activeElement as HTMLElement | null;
+    xp.hidden = false;
+    document.documentElement.classList.add('xp-lock');
+    requestAnimationFrame(() => requestAnimationFrame(() => xp.classList.add('on')));
+    closeBtn.focus({ preventScroll: true });
+  }
+  function close() {
+    if (xp.hidden) return;
+    xp.classList.remove('on');
+    document.documentElement.classList.remove('xp-lock');
+    hideT = window.setTimeout(() => { xp.hidden = true; }, REDUCED ? 0 : 700);
+    back?.focus?.({ preventScroll: true });
+  }
+
+  document.addEventListener('xp:open', (e) => {
+    const d = (e as CustomEvent<{ x: number; y: number }>).detail;
+    open(d?.x, d?.y);
+  });
+  document.addEventListener('click', (e) => {
+    const t = e.target as Element;
+    const opener = t.closest('[data-xp-open]');
+    if (opener) {
+      const r = opener.getBoundingClientRect();
+      open(r.left + r.width / 2, r.top + r.height / 2);
+    }
+    // CTA links close the popup and then the page scrolls to their section as usual
+    else if (t.closest('[data-xp-close]')) close();
+  });
+  // shareable link: /#molfar opens the popup right away
+  if (location.hash === '#molfar') open();
+
+  document.addEventListener('keydown', (e) => {
+    if (xp.hidden) return;
+    if (e.key === 'Escape') { e.preventDefault(); close(); return; }
+    // keep Tab inside the popup
+    if (e.key === 'Tab') {
+      const f = [...xp.querySelectorAll<HTMLElement>('button, a[href], iframe')];
+      const first = f[0], last = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    }
+  });
+</script>

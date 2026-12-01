@@ -269,6 +269,100 @@
       if (a !== b) G.cross.push([a, real[(r() * real.length) | 0], b]);
     }
     G.stars = Array.from({ length: Math.round(w * h / 7000) }, () => [r() * w, r() * h, r()]);
+    // built after everything that uses r(), so adding it didn't reshuffle the map
+    G.xp = { x: XP.at[0] * (w - 120), y: XP.at[1] * h, z: .8, dx: 0, dy: 0, h: G.xp ? G.xp.h : 0, hit: null };
+  }
+
+  // ---------- extra node: its own ray from the centre to the 3D «Мольфар» scene ----------
+  // Not a section: clicking it opens the scene full screen (Molfar.astro listens for 'xp:open').
+  const XP = { at: [.44, .62], label: 'Мольфар', more: 'відкрити ↗' };
+  const xpPos = () => {
+    const X = G.xp;
+    return [X.x + X.dx + (P.x - .5) * -46 * X.z, X.y + X.dy + (P.y - .5) * -34 * X.z];
+  };
+  // the ray from the hub (drawn under the stars) …
+  function paintXPRay(ctx, hp, n, t, oa) {
+    const hv = G.xp.h;
+    const dx = n[0] - hp[0], dy = n[1] - hp[1], d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d;
+    // stops at the thumbnail's frame
+    const edge = (xpSize() / 2 + 4) / Math.max(Math.abs(ux), Math.abs(uy));
+    const ex = n[0] - ux * edge, ey = n[1] - uy * edge;
+    const g = ctx.createLinearGradient(hp[0], hp[1], ex, ey);
+    g.addColorStop(0, rgba(mix4([90, 120, 255, .12], [...NEON, .3], hv), oa));
+    g.addColorStop(1, rgba(mix4([170, 190, 255, .75], [...NEON, .95], hv), oa));
+    ctx.strokeStyle = g; ctx.lineWidth = 1.2 + hv * .6;
+    ctx.beginPath(); ctx.moveTo(hp[0], hp[1]); ctx.lineTo(ex, ey); ctx.stroke();
+    if (!REDUCED) {
+      const cc = hv > .3 ? NEON.join(',') : '200,215,255';
+      for (let i = 0; i < 2; i++) {
+        const f = (t * .00016 + i * .5) % 1;
+        paintPulse(ctx, hp[0], hp[1], ex, ey, f, Math.sin(f * Math.PI) * (.6 + hv * .4) * oa, cc, Math.min(.3, 60 / d));
+      }
+    }
+    glow(ctx, hv > .3 ? GLOW_N : GLOW_B, ex, ey, 10, .35 * oa);
+  }
+  const xpSize = () => 30 + G.xp.h * 6;
+  // … and the thumbnail + label (drawn over them). `hit` keeps the clickable area while the map is at rest.
+  function paintXPNode(ctx, n, t, oa, dim, inter) {
+    const hv = G.xp.h, S = xpSize(), [x, y] = n;
+    const al = oa * (dim ? .55 : 1);
+    ctx.save();
+    ctx.globalAlpha = al;
+    glow(ctx, hv > .3 ? GLOW_N : GLOW_B, x, y, 34 + hv * 10, (.35 + hv * .2) * al);
+    ctx.globalAlpha = al;
+    // the window into the scene: site blue, a tiny gnome under two spinning orbits
+    ctx.fillStyle = '#0b1fb0';
+    ctx.fillRect(x - S / 2, y - S / 2, S, S);
+    ctx.beginPath(); ctx.rect(x - S / 2, y - S / 2, S, S); ctx.clip();
+    const u = S / 30;
+    ctx.fillStyle = '#c9c9d2';                                   // beard
+    ctx.beginPath(); ctx.ellipse(x, y + 6 * u, 5.5 * u, 6 * u, 0, 0, 6.29); ctx.fill();
+    ctx.fillStyle = '#f2c3a6';                                   // face
+    ctx.beginPath(); ctx.arc(x, y + .5 * u, 3.4 * u, 0, 6.29); ctx.fill();
+    ctx.fillStyle = '#8a7f5e';                                   // hat
+    ctx.beginPath(); ctx.moveTo(x - 5 * u, y - 1 * u); ctx.lineTo(x + 5 * u, y - 1 * u); ctx.lineTo(x + 2.5 * u, y - 12 * u); ctx.closePath(); ctx.fill();
+    const rp = REDUCED ? 1 : .7 + .3 * Math.sin(t * .003);       // rune glow on the staff
+    glow(ctx, GLOW_W, x + 8 * u, y + 1 * u, 6 * u, .5 * rp * al);
+    ctx.globalAlpha = al;
+    ctx.fillStyle = `rgba(255,190,90,${rp})`; ctx.fillRect(x + 7.4 * u, y - .5 * u, 1.4 * u, 3 * u);
+    ctx.lineWidth = .8;
+    for (let k = 0; k < 2; k++) {
+      const sp = REDUCED ? .6 : Math.cos(t * .0009 + k * 1.6);
+      ctx.strokeStyle = `rgba(255,255,255,${.55 + hv * .3})`;
+      ctx.beginPath(); ctx.ellipse(x, y, 12 * u, Math.max(.6, Math.abs(sp) * 12 * u), k ? .5 : -.4, 0, 6.29); ctx.stroke();
+    }
+    ctx.restore();
+    ctx.globalAlpha = al;
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = rgba(mix4([150, 170, 255, .7], [...NEON, .9], hv), 1);
+    ctx.strokeRect(x - S / 2 - .5, y - S / 2 - .5, S + 1, S + 1);
+    if (hv > .01) {
+      ctx.strokeStyle = rgba([...NEON, .5], hv);
+      ctx.strokeRect(x - S / 2 - 4.5, y - S / 2 - 4.5, S + 9, S + 9);
+    }
+    // label: a blue tag hanging off the thumbnail's top-left corner
+    const fs = 14 + hv * 2;
+    ctx.font = `${fs}px "JetBrains Mono", monospace`;
+    const tw = ctx.measureText(XP.label).width, pad = 6, lh = fs + 10;
+    const lx = x - S / 2 + 8, ly = y - S / 2 - lh - 4;
+    ctx.fillStyle = rgba(mix4([11, 31, 176, 1], [24, 60, 230, 1], hv), 1);
+    ctx.fillRect(lx, ly, tw + pad * 2, lh);
+    ctx.fillStyle = '#fff';
+    ctx.fillText(XP.label, lx + pad, ly + lh - 8);
+    if (hv > .01) {
+      ctx.font = '12px "JetBrains Mono", monospace';
+      ctx.fillStyle = rgba([...NEON, 1], hv);
+      ctx.fillText(XP.more, x - S / 2, y + S / 2 + 18);
+    }
+    ctx.globalAlpha = 1;
+    if (inter) G.xp.hit = { x, y, r: S / 2 + 10, lx, ly, lw: tw + pad * 2, lh };
+  }
+  // hit test in hero coordinates (the graph canvas covers the hero)
+  function xpHit(e) {
+    const h = G.xp && G.xp.hit;
+    if (!h || Q.v > .01) return false;
+    const hr = hero.getBoundingClientRect(), x = e.clientX - hr.left, y = e.clientY - hr.top;
+    return Math.hypot(x - h.x, y - h.y) < h.r || (x > h.lx && x < h.lx + h.lw && y > h.ly && y < h.ly + h.lh);
   }
 
   // map-space position with mouse parallax (deeper clusters drift more) + own drift through space.
@@ -298,6 +392,10 @@
         if (d < RR && d > .1) { const f = Math.pow(1 - d / RR, 1.5) * 40 * (1 - c.h); tx = ddx / d * f; ty = ddy / d * f; }
       }
       c.px += (tx - c.px) * .06; c.py += (ty - c.py) * .06;
+    }
+    if (G.xp && !REDUCED) {
+      G.xp.dx = Math.sin(t * .00011 + 1.3) * 9;
+      G.xp.dy = Math.cos(t * .00013) * 7;
     }
   }
 
@@ -468,6 +566,7 @@
         ctx.strokeStyle = (a === G.hover || b === G.hover) ? `rgba(120,150,255,${.4 * oa})` : `rgba(80,110,255,${.1 * oa})`;
         ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(bx, by); ctx.stroke();
       }
+      if (G.xp) paintXPRay(ctx, hp, cam(...xpPos()), t, oa);
     }
 
     for (const c of G.clusters) {
@@ -522,6 +621,9 @@
         ctx.fillText(String(c.count), lx + 6 + tw, ly - fs * .45);
       }
     }
+
+    if (G.xp && oa > .01) paintXPNode(ctx, cam(...xpPos()), t, oa, !!G.hover, inter);
+    else if (G.xp && inter) G.xp.hit = null;
 
     if (inter && FINE) {
       let best = null, bd = 280;
@@ -747,9 +849,17 @@
     graphC.style.cursor = c ? 'pointer' : 'default';
     heroIndex.querySelectorAll('a').forEach(a => a.classList.toggle('hl', !!c && a.dataset.id === c.id));
   }
-  graphC.addEventListener('mousemove', e => setHover(pickCluster(...mapLocal(e))));
-  graphC.addEventListener('mouseleave', () => setHover(null));
-  graphC.addEventListener('click', e => { const c = pickCluster(...mapLocal(e)); if (c) flyTo(c); });
+  let xpOver = false;
+  graphC.addEventListener('mousemove', e => {
+    xpOver = xpHit(e);
+    setHover(xpOver ? null : pickCluster(...mapLocal(e)));
+    if (xpOver) graphC.style.cursor = 'pointer';
+  });
+  graphC.addEventListener('mouseleave', () => { xpOver = false; setHover(null); });
+  graphC.addEventListener('click', e => {
+    if (xpHit(e)) { document.dispatchEvent(new CustomEvent('xp:open', { detail: { x: e.clientX, y: e.clientY } })); return; }
+    const c = pickCluster(...mapLocal(e)); if (c) flyTo(c);
+  });
   heroIndex.addEventListener('click', e => {
     const a = e.target.closest('a');
     if (!a) return;
@@ -1035,6 +1145,7 @@
     SC.v += (dy - SC.v) * .18;
     NOW = t;
     for (const c of G.clusters) c.h += ((c === G.hover ? 1 : 0) - c.h) * .08;
+    if (G.xp) G.xp.h += ((xpOver && Q.v < .01 ? 1 : 0) - G.xp.h) * .1;
     // random ray flares, across all stars (only the visible ones get drawn)
     if (!REDUCED && G.clusters.length && Math.random() < .25) {
       const c = G.clusters[(Math.random() * G.clusters.length) | 0];
