@@ -21,6 +21,8 @@
   const mix4 = (a, b, k) => a.map((v, i) => lerp(v, b[i], k));
   const rgba = (c, al) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${Math.max(0, Math.min(1, c[3] * al))})`;
   const NEON = [57, 255, 140];
+  const FLARE_MS = 900;           // one random ray flare
+  const TITLE_MS = 2000;          // section title entrance: rays focus → text fills → title settles
   let NOW = 0;
 
   // soft round glow sprites, drawn additively (cheaper than shadowBlur)
@@ -325,22 +327,28 @@
   }
   // hv = hover 0…1: rays turn neon green, tips open into rings
   // main rays are thicker (l.w)
-  function paintLeaf(ctx, l, t, k, al, cx, cy, x, y, near = 0, dim = false, hv = 0) {
+  // boost 0…1: extra light on the ray (a section title being focused)
+  function paintLeaf(ctx, l, t, k, al, cx, cy, x, y, near = 0, dim = false, hv = 0, boost = 0) {
     const fin = l.green ? FINAL_GREEN : FINAL_LINE;
+    // random flare: the ray lights up for a moment (l.fb = flare start, see frame())
+    const fp = l.fb ? (t - l.fb) / FLARE_MS : 1;
+    const fl = REDUCED ? 0 : Math.max(boost, fp >= 0 && fp < 1 ? Math.sin(fp * Math.PI) : 0);
     const base = Math.min(1, (dim ? .22 : .5) * (l.main ? 1.4 : 1) + near * .5);
     let s0 = [70, 110, 255, base], s1 = l.green ? [60, 240, 166, base] : [90, 120, 255, base * .7];
     if (hv > .005) { s0 = mix4(s0, [...NEON, .5], hv); s1 = mix4(s1, [...NEON, .75], hv); }
     s0 = mix4(s0, fin, k); s1 = mix4(s1, fin, k);
+    if (fl > .01) { s0 = mix4(s0, [255, 255, 255, 1], fl * .8); s1 = mix4(s1, [255, 255, 255, 1], fl); }
     const dx = x - cx, dy = y - cy, len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len;
     // on hover the ray stops at the edge of the tip ring
     // letter tips: the ray stops short of the glyph
     const ringR = l.art ? 9 * (1 + near * .5 + hv * .3) : 5.5 * hv * (1 - k);
     const ex = x - ux * ringR, ey = y - uy * ringR;
-    ctx.lineWidth = lerp(l.w || 1, 1, k);
+    ctx.lineWidth = lerp(l.w || 1, 1, k) + fl * .9;
     if (k > .98) ctx.strokeStyle = rgba(s0, al);
     else { const g = ctx.createLinearGradient(cx, cy, x, y); g.addColorStop(0, rgba(s0, al)); g.addColorStop(1, rgba(s1, al)); ctx.strokeStyle = g; }
     ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(ex, ey); ctx.stroke();
     if (l.main && k < 1) glow(ctx, hv > .3 ? GLOW_N : GLOW_B, x, y, 10 + hv * 4, (dim ? .12 : .3) * al * (1 - k));
+    if (fl > .01) glow(ctx, GLOW_W, x, y, 8 + fl * 10, fl * .45 * al * (dim ? .5 : 1));
 
     if (!REDUCED) {
       const f = ((t * l.sp + l.ph * .159) % 1 + 1) % 1;
@@ -539,13 +547,17 @@
   const BL = { ctx: null, w: 0, h: 0 };
   const bursts = sections.map((sec, i) => ({
     sec, head: sec.querySelector('.sec-head'), title: sec.querySelector('.sec-head h2'),
-    seed: 11 + i * 13, hub: null, cl: null, pi: 0, po: 0,
+    seed: 11 + i * 13, hub: null, cl: null, pi: 0, po: 0, t0: null, lift: [0, 0],
   }));
   function buildBurst(b) {
     const w = b.head.clientWidth, h = b.head.clientHeight;
     const r = rng(b.seed);
     b.hub = { x: w * (.42 + r() * .2), y: h * (.38 + r() * .14) };
     b.cl = G.clusters.find(c => c.id === b.sec.id);
+    // the title enters lifted toward its star, then settles into place
+    const tl = b.title, tcx = tl.offsetLeft + tl.offsetWidth / 2, tcy = tl.offsetTop + tl.offsetHeight / 2;
+    const vx = b.hub.x - tcx, vy = b.hub.y - tcy, d = Math.hypot(vx, vy) || 1, m = Math.min(90, d * .14);
+    b.lift = [vx / d * m, vy / d * m];
   }
   const burstPar = () => [(P.x - .5) * -40, (P.y - .5) * -30];
   // where a section's star sits on screen when its head is at the top of the viewport
@@ -570,6 +582,33 @@
     return !!JUMP.target;
   }
 
+  // focus rays: thin lines growing from the hub to their own spots on the title, staggered,
+  // each with a faint impulse running toward the text
+  const FOCUS_N = 16;
+  function paintFocusRays(ctx, b, t, dt, a, hx, hy, tr) {
+    if (!b.fr) {
+      const r = rng(b.seed * 7 + 1);
+      b.fr = Array.from({ length: FOCUS_N }, () => ({ u: .03 + r() * .94, v: .3 + r() * .45, d: r() * 380, sp: .0006 + r() * .0005, ph: r() }));
+    }
+    ctx.lineWidth = .7;
+    for (const f of b.fr) {
+      const g = smooth(clamp((dt - f.d) / 500));
+      if (g <= .001) continue;
+      const tx = tr.left + tr.width * f.u, ty = tr.top + tr.height * f.v;
+      const ex = lerp(hx, tx, g), ey = lerp(hy, ty, g);
+      const gr = ctx.createLinearGradient(hx, hy, ex, ey);
+      gr.addColorStop(0, `rgba(255,255,255,${.04 * a})`); gr.addColorStop(1, `rgba(255,255,255,${.28 * a})`);
+      ctx.strokeStyle = gr;
+      ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(ex, ey); ctx.stroke();
+      if (g > .98) {
+        const p = (t * f.sp + f.ph) % 1;
+        paintPulse(ctx, hx, hy, tx, ty, p, Math.sin(p * Math.PI) * .45 * a, '255,255,255', .18);
+        glow(ctx, GLOW_W, tx, ty, 7, .25 * a);
+      }
+    }
+    ctx.lineWidth = 1;
+  }
+
   function drawBursts(t) {
     const { ctx, w: vw, h: vh } = BL;
     ctx.clearRect(0, 0, vw, vh);
@@ -580,7 +619,12 @@
     for (const b of bursts) {
       const r = b.head.getBoundingClientRect();
       const skip = jumping && b.sec !== JUMP.target;
-      if (skip || r.bottom < -vh * .3 || r.top > vh) { b.title.style.translate = b.title.style.scale = b.title.style.filter = ''; b.pi = 0; b.po = 0; continue; }
+      if (skip || r.bottom < -vh * .3 || r.top > vh) {
+        b.title.style.translate = b.title.style.scale = b.title.style.filter = ''; b.pi = 0; b.po = 0;
+        // below the viewport: reset, so the entrance plays again next time it scrolls in
+        if (r.top > vh && !skip) { b.t0 = null; b.title.style.setProperty('--fill', '-8%'); }
+        continue;
+      }
       let pin = clamp((vh - r.top) / (vh * .85));
       let pout = clamp(-r.top / (r.height * .75));
       // the first star arrives through the intro flight, so it is already in place
@@ -599,17 +643,31 @@
       const alpha = Math.pow(1 - po, 1.4) * smooth(e) * speedFade;
       // pinned to its home spot on screen for the whole arrive → leave journey
       const hx = r.left + b.hub.x + px, hy = b.hub.y + py;
+      // title entrance timeline, started once the title scrolls into view
+      const tr = b.title.getBoundingClientRect();
+      if (b.t0 == null && tr.top < vh * .92 && tr.bottom > 0) b.t0 = t;
+      const dt = REDUCED ? TITLE_MS : b.t0 == null ? -1 : t - b.t0;
+      const on = dt >= 0;
+      const appear = on ? smooth(clamp(dt / 350)) : 0;
+      // rays reach for the title, hold while it fills, then let go
+      const foc = on ? smooth(clamp(dt / 300)) * (1 - smooth(clamp((dt - 1500) / 900))) : 0;
+      const fill = on ? smooth(clamp((dt - 250) / 950)) : 0;
+      const set = on ? ease(clamp((dt - 1000) / 900)) : 0;
       for (const l of b.cl.leaves) {
         if (l.ghost) continue;
         const [x, y] = leafGeom(l, t, 1, hx, hy, S, 0, rot);
         paintLeaf(ctx, l, t, 1, alpha, hx, hy, x, y);
       }
+      // extra faint rays shoot from the star onto the lettering (the star's own rays stay put)
+      if (foc > .001 && alpha > .01) paintFocusRays(ctx, b, t, dt, foc * alpha, hx, hy, tr);
       paintHub(ctx, hx, hy, 1, t, alpha);
       if (!REDUCED) {
-        // the title grows toward the viewer as it leaves (not pinned, so it never sits on the content)
-        b.title.style.translate = `${(P.x - .5) * -16}px ${-po * 60 + (P.y - .5) * -10}px`;
-        b.title.style.scale = String(Math.exp(Math.pow(po, 1.6) * 1.1));
-        b.title.style.filter = `opacity(${Math.pow(1 - po, 2)})`;
+        // enters lifted toward its star, settles into place; grows toward the viewer as it leaves
+        const lk = 1 - set;
+        b.title.style.translate = `${(P.x - .5) * -16 + b.lift[0] * lk}px ${-po * 60 + (P.y - .5) * -10 + b.lift[1] * lk}px`;
+        b.title.style.scale = String(Math.exp(Math.pow(po, 1.6) * 1.1) * lerp(1.05, 1, set));
+        b.title.style.filter = `opacity(${Math.pow(1 - po, 2) * appear})`;
+        b.title.style.setProperty('--fill', `${lerp(-8, 108, fill).toFixed(1)}%`);
       }
     }
   }
@@ -977,6 +1035,12 @@
     SC.v += (dy - SC.v) * .18;
     NOW = t;
     for (const c of G.clusters) c.h += ((c === G.hover ? 1 : 0) - c.h) * .08;
+    // random ray flares, across all stars (only the visible ones get drawn)
+    if (!REDUCED && G.clusters.length && Math.random() < .25) {
+      const c = G.clusters[(Math.random() * G.clusters.length) | 0];
+      const l = c.leaves[(Math.random() * c.leaves.length) | 0];
+      if (l && !(l.fb && t - l.fb < FLARE_MS)) l.fb = t;
+    }
     updateClusters(t);
     for (let i = SPK.length - 1; i >= 0; i--) if (t - SPK[i].b > SPK[i].life) SPK.splice(i, 1);
     drawStars();
@@ -988,6 +1052,7 @@
   }
   function loop(t) { frame(t); requestAnimationFrame(loop); }
 
+  if (!REDUCED) document.documentElement.classList.add('fx');
   buildAll();
   if (document.fonts) {
     document.fonts.ready.then(() => frame(performance.now(), true));

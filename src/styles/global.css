@@ -148,6 +148,15 @@ main, .foot { position: relative; z-index: 2; }
   opacity: 0; transform: translateY(30px); transition: opacity 1s, transform 1s;
 }
 .sec.seen .sec-head h2 { opacity: 1; transform: none; }
+/* animated title (cosmos.js drives --fill, translate, scale, opacity): outline → white fill sweeping left to right.
+   Padding keeps descenders and overshoots inside the background box so background-clip covers them. */
+.fx .sec-head h2 {
+  opacity: 1; transform: none; transition: none; text-shadow: none;
+  padding: 0 .06em .2em; margin-left: -.06em; bottom: calc(8vh - .2em);
+  color: transparent; -webkit-text-stroke: 1px rgba(255,255,255,.6);
+  background: linear-gradient(90deg, #fff calc(var(--fill, -8%) - 6%), rgba(255,255,255,0) var(--fill, -8%)) no-repeat;
+  -webkit-background-clip: text; background-clip: text;
+}
 
 .sec-body {
   display: grid; grid-template-columns: minmax(0, 980px) 240px;
